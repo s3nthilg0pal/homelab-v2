@@ -93,18 +93,15 @@ git commit -m "Add myapp-api service"
 git push origin main
 ```
 
-### Step 6 — Deploy to `homelab`
+### Step 6 — Deploy to `homelab` (Automatic on Push)
+Pushing changes to `compose.yml`, `Caddyfile`, `caddy/**`, or `scripts/**` on `main` automatically triggers [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which validates the config in CI, connects over Tailscale SSH (`tag:ci`), pulls `/srv/homelab`, runs `docker compose up -d --build --remove-orphans`, and reloads Caddy.
+
+Monitor the deployment instead of manually SSHing:
 ```bash
-ssh senthil@homelab '
-  set -euo pipefail
-  cd /srv/homelab
-  git pull --ff-only
-  docker compose config --quiet
-  docker compose up -d
-  docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
-'
+gh run list --limit 3
+gh run watch
 ```
-*(If the GHCR package is private, confirm `docker manifest inspect <image>` succeeds on `homelab`; if `unauthorized`, ask the user to run `docker login ghcr.io` on `homelab` and mount `/root/.docker/config.json:/config.json:ro` in `watchtower`.)*
+*(You can also trigger a deploy manually with `gh workflow run deploy.yml`. If the GHCR package is private, confirm `docker manifest inspect <image>` succeeds on `homelab`; if `unauthorized`, ask the user to run `docker login ghcr.io` on `homelab` and mount `/root/.docker/config.json:/config.json:ro` in `watchtower`.)*
 
 ### Step 7 — Verify
 1. Confirm `docker compose ps` shows the new container `healthy`.
@@ -134,7 +131,7 @@ Only if the user asks for public access without Tailscale:
   ssh senthil@homelab 'cd /srv/homelab && docker compose pull <service> && docker compose up -d <service>'
   ```
 - **Pinned image tags:** `senthilindex-api` uses `SENTHILINDEX_TAG` from `.env` (currently pinned to a commit SHA until `ghcr.io/s3nthilg0pal/senthil-api:main` is published; update `SENTHILINDEX_TAG=main` in `/srv/homelab/.env` once CI publishes `:main`).
-- **Removing an app:** Remove its block from `compose.yml`, `Caddyfile`, and `.env.example`, commit/push, then run `git pull --ff-only && docker compose up -d --remove-orphans && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` on `homelab`. **Never drop a Postgres database without explicit user confirmation.**
+- **Removing an app:** Remove its block from `compose.yml`, `Caddyfile`, and `.env.example`, then commit and push to `main` — GitHub Actions automatically runs `docker compose up -d --remove-orphans` and reloads Caddy. **Never drop a Postgres database without explicit user confirmation.**
 
 ---
 

@@ -1,0 +1,53 @@
+name: Deploy homelab
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - compose.yml
+      - Caddyfile
+      - caddy/**
+      - scripts/**
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-homelab
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: bash -n scripts/bootstrap.sh scripts/init-dbs.sh
+
+      - name: Validate Compose config
+        run: docker compose --env-file .env.example config --quiet
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Deploy on homelab
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 senthil@homelab '
+            set -euo pipefail
+            cd /srv/homelab
+            git pull --ff-only
+            docker compose config --quiet
+            docker compose up -d --build --remove-orphans
+            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+            docker compose ps
+          '

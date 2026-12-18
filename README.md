@@ -130,6 +130,14 @@ docker compose pull gym-api senthilindex-api movie-grabber-api
 docker compose up -d
 ```
 
+### Automated Deploys (GitHub Actions + Tailscale)
+
+Pushes to `main` affecting `compose.yml`, `Caddyfile`, `caddy/**`, or `scripts/**` trigger [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which connects over Tailscale SSH and updates `/srv/homelab` automatically.
+
+One-time setup requirements:
+- **GitHub Actions secrets:** `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` (OAuth client with `Auth Keys` write scope, tagged `tag:ci`).
+- **Tailscale:** Tag `homelab` as `tag:homelab` and allow `tag:ci` → `tag:homelab` in ACLs and Tailscale SSH (`users: ["senthil"]`).
+
 ### Disaster Recovery (~15 Minutes)
 
 1. Install minimal Debian on a spare machine and clone this repository to `/srv/homelab`.
