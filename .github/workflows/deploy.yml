@@ -8,6 +8,7 @@ on:
       - compose.yml
       - Caddyfile
       - caddy/**
+      - dashboard/**
       - scripts/**
       - .github/workflows/deploy.yml
   workflow_dispatch:

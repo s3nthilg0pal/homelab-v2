@@ -147,6 +147,30 @@ services:
       WATCHTOWER_POLL_INTERVAL: "300"
       TZ: Pacific/Auckland
 
+  homelab-dashboard:
+    build: ./dashboard
+    container_name: homelab-dashboard
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      HOMELAB_DOMAIN: ${HOMELAB_DOMAIN:?Set HOMELAB_DOMAIN in .env}
+      TAILSCALE_IP: ${TAILSCALE_IP:?Set TAILSCALE_IP in .env}
+      GITHUB_REPO: s3nthilg0pal/homelab-v2
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data/backups:/data/backups:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
 networks:
   homelab:
     driver: bridge

@@ -19,3 +19,8 @@ movies.{$HOMELAB_DOMAIN} {
 	import cloudflare_tls
 	reverse_proxy movie-grabber-api:3000
 }
+
+dash.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy homelab-dashboard:3001
+}

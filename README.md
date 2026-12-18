@@ -7,7 +7,7 @@ Single-host bare-metal Debian homelab managed with Docker Compose, Caddy, and Ta
 - **Host:** One bare-metal Debian server (`homelab`) — no Proxmox, Terraform, or Ansible.
 - **Access:** [Tailscale](https://tailscale.com/) (`ssh homelab` via Tailscale SSH, no SSH key files) + **Caddy** with **Cloudflare DNS-01** TLS bound strictly to `${TAILSCALE_IP}` (no open router ports, no LAN exposure).
 - **Database:** `postgres:17-alpine` on an isolated Docker bridge network (`homelab`) + `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`) running daily rotating `pg_dump` backups to `./data/backups`.
-- **Apps:** `gym-api`, `senthilindex-api` (no Ollama), and `movie-grabber-api`.
+- **Apps:** `gym-api`, `senthilindex-api` (no Ollama), `movie-grabber-api`, and `homelab-dashboard` (`dash.home.senthil.nz`).
 - **Auto-deploys:** `watchtower` (`nickfedor/watchtower:latest`) with opt-in labels (`WATCHTOWER_LABEL_ENABLE=true`), polling GHCR every 5 minutes for labeled app containers only.
 
 > Legacy Terraform, Ansible, and `mise.toml` files from the previous multi-VM setup live in [`archive/`](./archive) until cutover is complete.

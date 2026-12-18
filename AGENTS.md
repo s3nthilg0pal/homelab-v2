@@ -12,7 +12,7 @@ Instructions for coding agents managing services in `homelab-v2`.
 - **DNS & TLS:** Wildcard `*.home.senthil.nz` → `100.97.187.56` in Cloudflare DNS (DNS-only). `caddy` terminates HTTPS privately on `${TAILSCALE_IP}` using Cloudflare DNS-01 (`Caddyfile`).
 - **Docker Compose stack (`compose.yml`):**
   - Infrastructure (do not auto-update): `caddy`, `postgres` (`postgres:17-alpine`), `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`), `watchtower` (`nickfedor/watchtower:latest`)
-  - Apps: `gym-api`, `senthilindex-api`, `movie-grabber-api`
+  - Apps: `gym-api`, `senthilindex-api`, `movie-grabber-api`, `homelab-dashboard` (`dash.home.senthil.nz`)
 - **Public access (optional per app):** Handled externally by the `pi-home` Cloudflare Tunnel running on `pi` (reaches `homelab` over Tailscale).
 - **Legacy IaC (`archive/`):** Read-only historical Terraform/Ansible/mise files from the retired Proxmox setup. Do not modify or use `archive/`.
 
@@ -94,7 +94,7 @@ git push origin main
 ```
 
 ### Step 6 — Deploy to `homelab` (Automatic on Push)
-Pushing changes to `compose.yml`, `Caddyfile`, `caddy/**`, or `scripts/**` on `main` automatically triggers [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which validates the config in CI, connects over Tailscale SSH (`tag:ci`), pulls `/srv/homelab`, runs `docker compose up -d --build --remove-orphans`, and reloads Caddy.
+Pushing changes to `compose.yml`, `Caddyfile`, `caddy/**`, `dashboard/**`, or `scripts/**` on `main` automatically triggers [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which validates the config in CI, connects over Tailscale SSH (`tag:ci`), pulls `/srv/homelab`, runs `docker compose up -d --build --remove-orphans`, and reloads Caddy.
 
 Monitor the deployment instead of manually SSHing:
 ```bash

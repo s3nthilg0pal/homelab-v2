@@ -15,3 +15,8 @@ terraform.tfvars
 **/.vault-password
 **/group_vars/all/vault.yml
 *.retry
+
+# Dashboard build & dependencies
+dashboard/node_modules/
+dashboard/dist/
+dashboard/dist-server/
