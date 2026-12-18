@@ -49,6 +49,6 @@ jobs:
             git pull --ff-only
             docker compose config --quiet
             docker compose up -d --build --remove-orphans
-            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+            docker compose up -d --force-recreate --no-deps caddy
             docker compose ps
           '
