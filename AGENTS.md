@@ -1,0 +1,144 @@
+# Homelab Agent Guide (`AGENTS.md`)
+
+Instructions for coding agents managing services in `homelab-v2`.
+
+---
+
+## 1. Environment Overview
+
+- **Target server:** Single bare-metal Debian host `homelab`
+  - **SSH:** `ssh senthil@homelab` (Tailscale SSH, Tailscale IP `100.97.187.56`)
+  - **Repo path on server:** `/srv/homelab`
+- **DNS & TLS:** Wildcard `*.home.senthil.nz` → `100.97.187.56` in Cloudflare DNS (DNS-only). `caddy` terminates HTTPS privately on `${TAILSCALE_IP}` using Cloudflare DNS-01 (`Caddyfile`).
+- **Docker Compose stack (`compose.yml`):**
+  - Infrastructure (do not auto-update): `caddy`, `postgres` (`postgres:17-alpine`), `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`), `watchtower` (`nickfedor/watchtower:latest`)
+  - Apps: `gym-api`, `senthilindex-api`, `movie-grabber-api`
+- **Public access (optional per app):** Handled externally by the `pi-home` Cloudflare Tunnel running on `pi` (reaches `homelab` over Tailscale).
+- **Legacy IaC (`archive/`):** Read-only historical Terraform/Ansible/mise files from the retired Proxmox setup. Do not modify or use `archive/`.
+
+---
+
+## 2. Hard Rules
+
+1. **Never commit or print secrets:** Never commit `.env`, `data/`, `*.dump`, `*.sql`, or `*.sql.gz`. Never echo, log, or print real tokens, passwords, or `.env` values to terminal output or user replies.
+2. **Never expose app or DB host ports:** App containers and `postgres` must not declare `ports:`. Only `caddy` binds `${TAILSCALE_IP}:80` and `${TAILSCALE_IP}:443` so all services stay isolated from the LAN.
+3. **Opt-in Watchtower only:** Never add `com.centurylinklabs.watchtower.enable=true` to `postgres`, `pg-backup`, `caddy`, or `watchtower`. Only add it to app containers using mutable tags like `:main`.
+4. **URL-safe DB passwords:** Whenever a database password is interpolated into a connection URL (such as `DATABASE_URL`), generate strictly alphanumeric passwords (`A-Za-z0-9`) to avoid URL-encoding issues (`@ : / ? # %`).
+5. **Validate before applying:**
+   - Local YAML check: `python3 -c "import yaml; yaml.safe_load(open('compose.yml'))"`
+   - If `scripts/*.sh` changed: `bash -n scripts/bootstrap.sh scripts/init-dbs.sh`
+   - On `homelab`: `docker compose config --quiet`
+
+---
+
+## 3. Procedure: Add a New App
+
+Follow these steps in order:
+
+### Step 1 — Add the service to `compose.yml`
+Add a block under `services:` on the internal `homelab` network with `no-new-privileges:true`, a `healthcheck`, and (if tracking `:main`) the Watchtower opt-in label:
+
+```yaml
+  myapp-api:
+    image: ghcr.io/s3nthilg0pal/myapp:main
+    container_name: myapp-api
+    restart: unless-stopped
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+    environment:
+      PORT: "8080"
+      # MYAPP_API_KEY: ${MYAPP_API_KEY:?Set MYAPP_API_KEY in .env}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+```
+
+### Step 2 — Add secrets (if needed)
+1. Add placeholder keys to `.env.example` (never real values).
+2. Add the real keys/passwords to `/srv/homelab/.env` on `homelab` (ensure `chmod 600 /srv/homelab/.env`, without printing values).
+
+### Step 3 — Provision PostgreSQL 17 DB & backups (if needed)
+1. In `compose.yml`, append the new DB name to `pg-backup`'s `POSTGRES_DB` comma-separated list (e.g. `gym,senthilindex,myapp`).
+2. In `scripts/init-dbs.sh` (for fresh disaster-recovery boots), add a `create_role_and_db` call and add the corresponding env vars to `postgres` in `compose.yml`.
+3. Create the role and database on the live `postgres` container (without printing passwords):
+   ```bash
+   ssh senthil@homelab 'cd /srv/homelab && docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 ...'
+   ```
+
+### Step 4 — Add a route in `Caddyfile`
+Add a block using the existing `(cloudflare_tls)` snippet (no Cloudflare DNS change is needed because `*.home.senthil.nz` is already a wildcard):
+
+```caddyfile
+myapp.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy myapp-api:8080
+}
+```
+
+### Step 5 — Validate, commit, and push
+```bash
+python3 -c "import yaml; d = yaml.safe_load(open('compose.yml')); print('Services:', list(d['services'].keys()))"
+git add compose.yml Caddyfile .env.example scripts/init-dbs.sh
+git commit -m "Add myapp-api service"
+git push origin main
+```
+
+### Step 6 — Deploy to `homelab`
+```bash
+ssh senthil@homelab '
+  set -euo pipefail
+  cd /srv/homelab
+  git pull --ff-only
+  docker compose config --quiet
+  docker compose up -d
+  docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+'
+```
+*(If the GHCR package is private, confirm `docker manifest inspect <image>` succeeds on `homelab`; if `unauthorized`, ask the user to run `docker login ghcr.io` on `homelab` and mount `/root/.docker/config.json:/config.json:ro` in `watchtower`.)*
+
+### Step 7 — Verify
+1. Confirm `docker compose ps` shows the new container `healthy`.
+2. Wait ~30–60s for Caddy's initial Let's Encrypt DNS-01 certificate for the new subdomain, then test:
+   ```bash
+   curl -fsS https://myapp.home.senthil.nz/health
+   ```
+3. If a Postgres database was added, run a manual backup check:
+   ```bash
+   ssh senthil@homelab 'cd /srv/homelab && docker compose exec -T pg-backup /backup.sh && ls -lh /srv/homelab/data/backups/daily/'
+   ```
+
+### Step 8 — Optional public access (non-Tailscale clients)
+Only if the user asks for public access without Tailscale:
+- Have the user add a Public Hostname route in Cloudflare Zero Trust (`pi-home` tunnel on `pi`) pointing to:
+  - **Service Type:** `HTTPS`
+  - **URL:** `myapp.home.senthil.nz`
+  - **Additional application settings → TLS → Origin Server Name:** `myapp.home.senthil.nz`
+  - **Additional application settings → HTTP Settings → HTTP Host Header:** `myapp.home.senthil.nz`
+
+---
+
+## 4. Updating or Removing an App
+
+- **Code/image updates (`:main` apps):** Watchtower polls GHCR every 5 minutes and updates labeled apps automatically. To force an immediate update:
+  ```bash
+  ssh senthil@homelab 'cd /srv/homelab && docker compose pull <service> && docker compose up -d <service>'
+  ```
+- **Pinned image tags:** `senthilindex-api` uses `SENTHILINDEX_TAG` from `.env` (currently pinned to a commit SHA until `ghcr.io/s3nthilg0pal/senthil-api:main` is published; update `SENTHILINDEX_TAG=main` in `/srv/homelab/.env` once CI publishes `:main`).
+- **Removing an app:** Remove its block from `compose.yml`, `Caddyfile`, and `.env.example`, commit/push, then run `git pull --ff-only && docker compose up -d --remove-orphans && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` on `homelab`. **Never drop a Postgres database without explicit user confirmation.**
+
+---
+
+## 5. Troubleshooting Notes
+
+- **`curl: (35) ... tlsv1 alert internal error` right after adding a subdomain:** Normal for ~30–60 seconds while Caddy solves the Cloudflare DNS-01 challenge. Check progress with `ssh senthil@homelab 'cd /srv/homelab && docker compose logs --tail=30 caddy'`.
+- **Docker/Caddy boot order:** `homelab` has `net.ipv4.ip_nonlocal_bind = 1` and `docker.service` ordered after `tailscaled.service` so binding `${TAILSCALE_IP}` works across reboots.
