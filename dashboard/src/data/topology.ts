@@ -19,7 +19,7 @@ export const FLOW_SCENARIOS: FlowScenario[] = [
   {
     id: "all",
     label: "All Flows",
-    description: "Complete homelab topology across GitHub, Tailscale, Cloudflare, homelab, and pi",
+    description: "Click any node or select a flow to inspect animated traffic & labels",
     accentClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
   },
   {
@@ -84,7 +84,8 @@ export interface HomelabNodeData extends Record<string, unknown> {
 export interface HomelabEdgeData extends Record<string, unknown> {
   flows: FlowScenarioId[];
   color: string;
-  protocol?: string;
+  labelText?: string;
+  secondary?: boolean;
 }
 
 export type HomelabNode = Node<HomelabNodeData>;
@@ -95,7 +96,7 @@ export const INITIAL_NODES: HomelabNode[] = [
   {
     id: "client-tailscale",
     type: "externalNode",
-    position: { x: 20, y: 55 },
+    position: { x: 0, y: 45 },
     data: {
       title: "Tailscale Devices",
       subtitle: "Laptop, iPhone, iPad",
@@ -110,7 +111,7 @@ export const INITIAL_NODES: HomelabNode[] = [
   {
     id: "client-public",
     type: "externalNode",
-    position: { x: 20, y: 245 },
+    position: { x: 0, y: 215 },
     data: {
       title: "Apple Shortcuts & Web",
       subtitle: "Public internet (no Tailscale)",
@@ -125,7 +126,7 @@ export const INITIAL_NODES: HomelabNode[] = [
   {
     id: "github-repos",
     type: "externalNode",
-    position: { x: 20, y: 475 },
+    position: { x: 0, y: 675 },
     data: {
       title: "GitHub Repositories",
       subtitle: "homelab-v2 + 3 app repos",
@@ -139,11 +140,11 @@ export const INITIAL_NODES: HomelabNode[] = [
     },
   },
 
-  // Column 2: Cloud, CI & Mesh
+  // Column 2: Cloud, CI, Mesh & Raspberry Pi
   {
     id: "tailscale-mesh",
     type: "externalNode",
-    position: { x: 325, y: 45 },
+    position: { x: 310, y: 45 },
     data: {
       title: "Tailscale Mesh",
       subtitle: "WireGuard · MagicDNS · SSH",
@@ -158,22 +159,77 @@ export const INITIAL_NODES: HomelabNode[] = [
   {
     id: "cloudflare-dns",
     type: "externalNode",
-    position: { x: 325, y: 235 },
+    position: { x: 310, y: 215 },
     data: {
       title: "Cloudflare DNS & Edge",
       subtitle: "*.home.senthil.nz + Tunnel Edge",
       kind: "cloud",
       iconKey: "cloud",
       description:
-        "Hosts DNS-only wildcard `*.home.senthil.nz -> 100.97.187.56`, issues DNS-01 challenges for Caddy, and terminates public edge traffic for `pi-home`.",
+        "Hosts DNS-only records for `*.home.senthil.nz -> 100.97.187.56`, solves DNS-01 challenges for Caddy, and terminates public edge traffic for `pi-home`.",
       tags: ["DNS-01", "Zero Trust", "Edge"],
       flows: ["all", "tailscale", "tunnel"],
     },
   },
   {
+    id: "host-pi",
+    type: "hostGroup",
+    position: { x: 310, y: 365 },
+    style: { width: 270, height: 238 },
+    data: {
+      title: "pi",
+      subtitle: "100.102.178.41 · arm64",
+      kind: "host",
+      iconKey: "cpu",
+      hostAddress: "100.102.178.41",
+      specs: "cloudflared 2026.10.5 · LAN 192.168.0.44",
+      description:
+        "Existing Raspberry Pi on your network running the `pi-home` Cloudflare Tunnel. Bridges public `gym-api.senthil.nz` traffic over Tailscale to `homelab`.",
+      tags: ["arm64", "Tailscale", "pi-home"],
+      flows: ["all", "tunnel"],
+    },
+  },
+  {
+    id: "pi-home",
+    type: "serviceNode",
+    parentId: "host-pi",
+    extent: "parent",
+    position: { x: 26, y: 58 },
+    data: {
+      title: "pi-home Tunnel",
+      subtitle: "gym-api.senthil.nz -> homelab",
+      kind: "tunnel",
+      iconKey: "radio",
+      probeId: "public-gym-tunnel",
+      url: "https://gym-api.senthil.nz/health",
+      description:
+        "Cloudflare Tunnel daemon on `pi` routing `https://gym-api.senthil.nz` over Tailscale (`HTTPS`) to `https://gym.home.senthil.nz` on `homelab`.",
+      tags: ["cloudflared", "Live Probed"],
+      flows: ["all", "tunnel"],
+      links: [{ label: "Public Gym API", url: "https://gym-api.senthil.nz/health" }],
+    },
+  },
+  {
+    id: "pi-apps",
+    type: "serviceNode",
+    parentId: "host-pi",
+    extent: "parent",
+    position: { x: 26, y: 148 },
+    data: {
+      title: "Other Pi Tunnel Routes",
+      subtitle: "blinko · analytics · paper · fitness",
+      kind: "app",
+      iconKey: "boxes",
+      description:
+        "Existing public applications routed through `pi-home` (`blinko.senthil.nz`, `analytics.senthil.nz`, `year-calendar.senthil.nz`, `paper.senthil.nz`, `fitness.senthil.nz`).",
+      tags: ["pi-home", "Published Apps"],
+      flows: ["all", "tunnel"],
+    },
+  },
+  {
     id: "github-actions",
     type: "externalNode",
-    position: { x: 325, y: 425 },
+    position: { x: 310, y: 635 },
     data: {
       title: "GitHub Actions",
       subtitle: "deploy.yml · OAuth tag:ci",
@@ -194,7 +250,7 @@ export const INITIAL_NODES: HomelabNode[] = [
   {
     id: "ghcr",
     type: "externalNode",
-    position: { x: 325, y: 595 },
+    position: { x: 310, y: 760 },
     data: {
       title: "GHCR Registry",
       subtitle: "ghcr.io/s3nthilg0pal/*",
@@ -207,12 +263,12 @@ export const INITIAL_NODES: HomelabNode[] = [
     },
   },
 
-  // Machine 1: homelab (bare-metal Debian 13)
+  // Columns 3–5: Machine homelab (bare-metal Debian 13)
   {
     id: "host-homelab",
     type: "hostGroup",
-    position: { x: 645, y: 20 },
-    style: { width: 720, height: 525 },
+    position: { x: 680, y: 20 },
+    style: { width: 880, height: 825 },
     data: {
       title: "homelab",
       subtitle: "Bare-Metal Debian 13 · 100.97.187.56",
@@ -226,12 +282,13 @@ export const INITIAL_NODES: HomelabNode[] = [
       flows: ["all", "tailscale", "deploy", "watchtower", "backup", "tunnel"],
     },
   },
+  // Sub-col A: Ingress & Updater
   {
     id: "caddy",
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 24, y: 70 },
+    position: { x: 28, y: 235 },
     data: {
       title: "caddy",
       subtitle: "Reverse Proxy · DNS-01 TLS",
@@ -250,7 +307,7 @@ export const INITIAL_NODES: HomelabNode[] = [
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 24, y: 235 },
+    position: { x: 28, y: 710 },
     data: {
       title: "watchtower",
       subtitle: "5m Opt-In Image Updater",
@@ -263,30 +320,13 @@ export const INITIAL_NODES: HomelabNode[] = [
       flows: ["all", "watchtower"],
     },
   },
-  {
-    id: "pg-backup",
-    type: "serviceNode",
-    parentId: "host-homelab",
-    extent: "parent",
-    position: { x: 24, y: 390 },
-    data: {
-      title: "pg-backup",
-      subtitle: "@daily Rotating Dumps",
-      kind: "infra",
-      iconKey: "archive",
-      containerName: "pg-backup",
-      description:
-        "Runs `prodrigestivill/postgres-backup-local:17-alpine` at `@daily` (`Pacific/Auckland`), keeping 14 daily / 8 weekly / 6 monthly archives in `/srv/homelab/data/backups`.",
-      tags: ["Daily", "14d/8w/6m"],
-      flows: ["all", "backup"],
-    },
-  },
+  // Sub-col B: Applications
   {
     id: "homelab-dashboard",
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 272, y: 62 },
+    position: { x: 315, y: 72 },
     data: {
       title: "homelab-dashboard",
       subtitle: "dash.home.senthil.nz",
@@ -307,7 +347,7 @@ export const INITIAL_NODES: HomelabNode[] = [
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 272, y: 170 },
+    position: { x: 315, y: 204 },
     data: {
       title: "gym-api",
       subtitle: "gym.home.senthil.nz",
@@ -332,7 +372,7 @@ export const INITIAL_NODES: HomelabNode[] = [
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 272, y: 278 },
+    position: { x: 315, y: 336 },
     data: {
       title: "senthilindex-api",
       subtitle: "senthil.home.senthil.nz",
@@ -354,7 +394,7 @@ export const INITIAL_NODES: HomelabNode[] = [
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 272, y: 386 },
+    position: { x: 315, y: 468 },
     data: {
       title: "movie-grabber-api",
       subtitle: "movies.home.senthil.nz",
@@ -370,12 +410,13 @@ export const INITIAL_NODES: HomelabNode[] = [
       links: [{ label: "Health Check", url: "https://movies.home.senthil.nz/health" }],
     },
   },
+  // Sub-col C: Database & Daily Backups
   {
     id: "postgres",
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
-    position: { x: 515, y: 222 },
+    position: { x: 625, y: 255 },
     data: {
       title: "postgres",
       subtitle: "PostgreSQL 17 · Internal",
@@ -389,61 +430,22 @@ export const INITIAL_NODES: HomelabNode[] = [
       flows: ["all", "backup"],
     },
   },
-
-  // Machine 2: pi (Raspberry Pi hosting Cloudflare Tunnel)
   {
-    id: "host-pi",
-    type: "hostGroup",
-    position: { x: 645, y: 565 },
-    style: { width: 720, height: 155 },
-    data: {
-      title: "pi",
-      subtitle: "Raspberry Pi (arm64) · 100.102.178.41 · 192.168.0.44",
-      kind: "host",
-      iconKey: "cpu",
-      hostAddress: "100.102.178.41",
-      specs: "cloudflared 2026.10.5 · Tailscale peer",
-      description:
-        "Existing Raspberry Pi on your network running the `pi-home` Cloudflare Tunnel. Bridges public `gym-api.senthil.nz` traffic over Tailscale to `homelab`.",
-      tags: ["arm64", "Tailscale", "pi-home"],
-      flows: ["all", "tunnel"],
-    },
-  },
-  {
-    id: "pi-home",
+    id: "pg-backup",
     type: "serviceNode",
-    parentId: "host-pi",
+    parentId: "host-homelab",
     extent: "parent",
-    position: { x: 24, y: 55 },
+    position: { x: 625, y: 425 },
     data: {
-      title: "pi-home Tunnel",
-      subtitle: "gym-api.senthil.nz -> homelab",
-      kind: "tunnel",
-      iconKey: "radio",
-      probeId: "public-gym-tunnel",
-      url: "https://gym-api.senthil.nz/health",
+      title: "pg-backup",
+      subtitle: "@daily Rotating Dumps",
+      kind: "infra",
+      iconKey: "archive",
+      containerName: "pg-backup",
       description:
-        "Cloudflare Tunnel daemon on `pi` routing `https://gym-api.senthil.nz` over Tailscale (`HTTPS`) to `https://gym.home.senthil.nz` on `homelab`.",
-      tags: ["cloudflared", "Live Probed"],
-      flows: ["all", "tunnel"],
-      links: [{ label: "Public Gym API", url: "https://gym-api.senthil.nz/health" }],
-    },
-  },
-  {
-    id: "pi-apps",
-    type: "serviceNode",
-    parentId: "host-pi",
-    extent: "parent",
-    position: { x: 320, y: 55 },
-    data: {
-      title: "Other Pi Tunnel Routes",
-      subtitle: "blinko · analytics · year-calendar · paper · fitness",
-      kind: "app",
-      iconKey: "boxes",
-      description:
-        "Existing public applications routed through the same `pi-home` tunnel (`blinko.senthil.nz`, `analytics.senthil.nz`, `year-calendar.senthil.nz`, `paper.senthil.nz`, `fitness.senthil.nz`).",
-      tags: ["pi-home", "Published Apps"],
-      flows: ["all", "tunnel"],
+        "Runs `prodrigestivill/postgres-backup-local:17-alpine` at `@daily` (`Pacific/Auckland`), keeping 14 daily / 8 weekly / 6 monthly archives in `/srv/homelab/data/backups`.",
+      tags: ["Daily", "14d/8w/6m"],
+      flows: ["all", "backup"],
     },
   },
 ];
@@ -462,93 +464,84 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     id: "e-client-ts-mesh",
     source: "client-tailscale",
     target: "tailscale-mesh",
-    type: "smoothstep",
-    label: "WireGuard / SSH",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "WireGuard / SSH" },
   },
   {
     id: "e-ts-mesh-caddy",
     source: "tailscale-mesh",
     target: "caddy",
-    type: "smoothstep",
-    label: "*.home.senthil.nz",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "*.home.senthil.nz" },
   },
   {
     id: "e-cf-caddy-dns01",
     source: "cloudflare-dns",
     target: "caddy",
-    type: "smoothstep",
-    label: "DNS-01 ACME",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "DNS-01 ACME" },
   },
   {
     id: "e-caddy-dash",
     source: "caddy",
     target: "homelab-dashboard",
-    type: "smoothstep",
-    label: "dash -> :3001",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "dash :3001" },
   },
   {
     id: "e-caddy-gym",
     source: "caddy",
     target: "gym-api",
-    type: "smoothstep",
-    label: "gym -> :8080",
-    data: { flows: ["all", "tailscale", "tunnel"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale", "tunnel"], color: C.tailscale, labelText: "gym :8080" },
   },
   {
     id: "e-caddy-senthil",
     source: "caddy",
     target: "senthilindex-api",
-    type: "smoothstep",
-    label: "senthil -> :8080",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "senthil :8080" },
   },
   {
     id: "e-caddy-movies",
     source: "caddy",
     target: "movie-grabber-api",
-    type: "smoothstep",
-    label: "movies -> :3000",
-    data: { flows: ["all", "tailscale"], color: C.tailscale },
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "movies :3000" },
   },
 
-  // Public Cloudflare Tunnel flow (Apple Shortcuts -> Cloudflare Edge -> pi-home -> Tailscale -> Caddy -> gym-api)
+  // Public Cloudflare Tunnel flow
   {
     id: "e-public-cf",
     source: "client-public",
     target: "cloudflare-dns",
-    type: "smoothstep",
-    label: "gym-api.senthil.nz",
-    data: { flows: ["all", "tunnel"], color: C.tunnel },
+    type: "default",
+    data: { flows: ["all", "tunnel"], color: C.tunnel, labelText: "gym-api.senthil.nz" },
   },
   {
     id: "e-cf-pihome",
     source: "cloudflare-dns",
+    sourceHandle: "bottom",
     target: "pi-home",
-    type: "smoothstep",
-    label: "Tunnel",
-    data: { flows: ["all", "tunnel"], color: C.tunnel },
+    targetHandle: "top",
+    type: "default",
+    data: { flows: ["all", "tunnel"], color: C.tunnel, labelText: "Tunnel" },
   },
   {
     id: "e-pihome-piapps",
     source: "pi-home",
+    sourceHandle: "bottom",
     target: "pi-apps",
-    type: "smoothstep",
-    label: "Local Pi routes",
-    data: { flows: ["all", "tunnel"], color: C.tunnel },
+    targetHandle: "top",
+    type: "default",
+    data: { flows: ["all", "tunnel"], color: C.tunnel, labelText: "Pi apps" },
   },
   {
     id: "e-pihome-caddy",
     source: "pi-home",
-    sourceHandle: "top",
     target: "caddy",
-    targetHandle: "bottom",
-    type: "smoothstep",
-    label: "Tailscale HTTPS",
-    data: { flows: ["all", "tunnel"], color: C.tunnel },
+    type: "default",
+    data: { flows: ["all", "tunnel"], color: C.tunnel, labelText: "Tailscale HTTPS" },
   },
 
   // Git Push Deploy flow
@@ -556,25 +549,19 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     id: "e-repos-gha",
     source: "github-repos",
     target: "github-actions",
-    type: "smoothstep",
-    label: "push main",
-    data: { flows: ["all", "deploy"], color: C.deploy },
-  },
-  {
-    id: "e-gha-ts",
-    source: "github-actions",
-    target: "tailscale-mesh",
-    type: "smoothstep",
-    label: "OAuth tag:ci",
-    data: { flows: ["all", "deploy"], color: C.deploy },
+    type: "default",
+    data: { flows: ["all", "deploy"], color: C.deploy, labelText: "push main" },
   },
   {
     id: "e-gha-homelab",
     source: "github-actions",
     target: "host-homelab",
-    type: "smoothstep",
-    label: "SSH compose up -d",
-    data: { flows: ["all", "deploy"], color: C.deploy },
+    type: "default",
+    data: {
+      flows: ["all", "deploy"],
+      color: C.deploy,
+      labelText: "Tailscale SSH (tag:ci)",
+    },
   },
 
   // Watchtower auto image update flow
@@ -582,31 +569,39 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     id: "e-repos-ghcr",
     source: "github-repos",
     target: "ghcr",
-    type: "smoothstep",
-    label: "CI build :main",
-    data: { flows: ["all", "watchtower"], color: C.watchtower },
+    type: "default",
+    data: { flows: ["all", "watchtower"], color: C.watchtower, labelText: "CI :main" },
   },
   {
     id: "e-ghcr-watchtower",
     source: "ghcr",
     target: "watchtower",
-    type: "smoothstep",
-    label: "5m poll",
-    data: { flows: ["all", "watchtower"], color: C.watchtower },
+    type: "default",
+    data: { flows: ["all", "watchtower"], color: C.watchtower, labelText: "5m poll" },
   },
   {
     id: "e-watchtower-gym",
     source: "watchtower",
     target: "gym-api",
-    type: "smoothstep",
-    data: { flows: ["all", "watchtower"], color: C.watchtower },
+    type: "default",
+    data: {
+      flows: ["all", "watchtower"],
+      color: C.watchtower,
+      labelText: "auto-update",
+      secondary: true,
+    },
   },
   {
     id: "e-watchtower-movies",
     source: "watchtower",
     target: "movie-grabber-api",
-    type: "smoothstep",
-    data: { flows: ["all", "watchtower"], color: C.watchtower },
+    type: "default",
+    data: {
+      flows: ["all", "watchtower"],
+      color: C.watchtower,
+      labelText: "auto-update",
+      secondary: true,
+    },
   },
 
   // Database & daily backup flow
@@ -614,24 +609,23 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     id: "e-gym-pg",
     source: "gym-api",
     target: "postgres",
-    type: "smoothstep",
-    label: ":5432/gym",
-    data: { flows: ["all", "backup"], color: C.backup },
+    type: "default",
+    data: { flows: ["all", "backup"], color: C.backup, labelText: ":5432/gym" },
   },
   {
     id: "e-senthil-pg",
     source: "senthilindex-api",
     target: "postgres",
-    type: "smoothstep",
-    label: ":5432/senthilindex",
-    data: { flows: ["all", "backup"], color: C.backup },
+    type: "default",
+    data: { flows: ["all", "backup"], color: C.backup, labelText: ":5432/senthilindex" },
   },
   {
     id: "e-pgbackup-pg",
     source: "pg-backup",
+    sourceHandle: "top-source",
     target: "postgres",
-    type: "smoothstep",
-    label: "@daily pg_dump",
-    data: { flows: ["all", "backup"], color: C.backup },
+    targetHandle: "bottom-target",
+    type: "default",
+    data: { flows: ["all", "backup"], color: C.backup, labelText: "@daily pg_dump" },
   },
 ];

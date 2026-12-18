@@ -78,7 +78,7 @@ function StatusDot({ tone }: { tone: LiveHealthTone }) {
   return <span className={cn("inline-block h-2 w-2 shrink-0 rounded-full", styles[tone])} />;
 }
 
-function CommonHandles() {
+function CommonHandles({ includeBidirectionalVertical = false }: { includeBidirectionalVertical?: boolean }) {
   return (
     <>
       <Handle
@@ -95,16 +95,32 @@ function CommonHandles() {
       />
       <Handle
         id="top"
-        type="source"
+        type="target"
         position={Position.Top}
         className="!h-1.5 !w-1.5 !border-zinc-700 !bg-zinc-600 !opacity-0"
       />
       <Handle
         id="bottom"
-        type="target"
+        type="source"
         position={Position.Bottom}
         className="!h-1.5 !w-1.5 !border-zinc-700 !bg-zinc-600 !opacity-0"
       />
+      {includeBidirectionalVertical && (
+        <>
+          <Handle
+            id="top-source"
+            type="source"
+            position={Position.Top}
+            className="!h-1.5 !w-1.5 !border-zinc-700 !bg-zinc-600 !opacity-0"
+          />
+          <Handle
+            id="bottom-target"
+            type="target"
+            position={Position.Bottom}
+            className="!h-1.5 !w-1.5 !border-zinc-700 !bg-zinc-600 !opacity-0"
+          />
+        </>
+      )}
     </>
   );
 }
@@ -168,7 +184,7 @@ export function ServiceNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        "min-w-[196px] max-w-[340px] rounded-xl border bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-all duration-200 cursor-pointer hover:border-zinc-600",
+        "w-[215px] rounded-xl border bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-all duration-200 cursor-pointer hover:border-zinc-600",
         selected
           ? "border-sky-400 ring-2 ring-sky-400/25"
           : tone === "error"
@@ -177,7 +193,7 @@ export function ServiceNode({ data, selected }: NodeProps) {
         runtime?.dimmed && "opacity-25",
       )}
     >
-      <CommonHandles />
+      <CommonHandles includeBidirectionalVertical />
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
@@ -231,7 +247,7 @@ export function ExternalNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        "w-[232px] rounded-xl border bg-zinc-950/95 px-3.5 py-2.5 shadow-lg transition-all duration-200 cursor-pointer hover:border-zinc-600",
+        "w-[225px] rounded-xl border bg-zinc-950/95 px-3.5 py-2.5 shadow-lg transition-all duration-200 cursor-pointer hover:border-zinc-600",
         selected ? "border-sky-400 ring-2 ring-sky-400/25" : "border-zinc-800",
         runtime?.dimmed && "opacity-25",
       )}

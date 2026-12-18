@@ -325,7 +325,7 @@ export function InspectorDrawer({
                           {nodeTitleMap.get(edge.source) ?? edge.source}
                         </span>
                         <span className="ml-2 shrink-0 text-[10px] text-muted-foreground">
-                          {typeof edge.label === "string" ? edge.label : "connects"}
+                          {edge.data?.labelText ?? (typeof edge.label === "string" ? edge.label : "connects")}
                         </span>
                       </button>
                     ))}
@@ -349,7 +349,7 @@ export function InspectorDrawer({
                           {nodeTitleMap.get(edge.target) ?? edge.target}
                         </span>
                         <span className="ml-2 shrink-0 text-[10px] text-muted-foreground">
-                          {typeof edge.label === "string" ? edge.label : "routes"}
+                          {edge.data?.labelText ?? (typeof edge.label === "string" ? edge.label : "routes")}
                         </span>
                       </button>
                     ))}

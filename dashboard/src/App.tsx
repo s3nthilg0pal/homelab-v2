@@ -253,30 +253,71 @@ function FlowCanvas() {
     setEdges((prev) =>
       prev.map((edge) => {
         const edgeFlows = edge.data?.flows ?? ["all"];
-        const matches = activeFlow === "all" || edgeFlows.includes(activeFlow);
         const color = edge.data?.color ?? "#38bdf8";
+        const isSecondary = Boolean(edge.data?.secondary);
+        const labelText = edge.data?.labelText;
+
+        const isFlowFocused = activeFlow !== "all";
+        const matchesFlow = edgeFlows.includes(activeFlow);
+        const isNodeFocused = selectedNodeId !== null;
+        const connectedToSelected =
+          isNodeFocused && (edge.source === selectedNodeId || edge.target === selectedNodeId);
+
+        let showLabel = false;
+        let animated = false;
+        let opacity = isSecondary ? 0.28 : 0.58;
+        let strokeWidth = isSecondary ? 1.25 : 1.6;
+        let stroke = color;
+        let strokeDasharray: string | undefined = isSecondary ? "4 4" : undefined;
+
+        if (isFlowFocused) {
+          if (matchesFlow) {
+            showLabel = Boolean(labelText);
+            animated = true;
+            opacity = 1;
+            strokeWidth = 2.4;
+            strokeDasharray = undefined;
+          } else {
+            opacity = 0.1;
+            strokeWidth = 1.2;
+            stroke = "#27272a";
+          }
+        } else if (isNodeFocused) {
+          if (connectedToSelected) {
+            showLabel = Boolean(labelText);
+            animated = true;
+            opacity = 1;
+            strokeWidth = 2.4;
+            strokeDasharray = undefined;
+          } else {
+            opacity = 0.14;
+            strokeWidth = 1.2;
+          }
+        }
+
         return {
           ...edge,
-          animated: activeFlow !== "all" && matches,
+          label: showLabel ? labelText : undefined,
+          animated,
           markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: matches ? color : "#3f3f46",
-            width: 16,
-            height: 16,
+            color: opacity < 0.2 ? "#3f3f46" : color,
+            width: 15,
+            height: 15,
           },
           style: {
-            stroke: matches ? color : "#27272a",
-            strokeWidth: matches ? (activeFlow === "all" ? 1.75 : 2.5) : 1.25,
-            opacity: matches ? 1 : 0.18,
+            stroke,
+            strokeWidth,
+            strokeDasharray,
+            opacity,
           },
           labelStyle: {
-            fill: matches ? "#e4e4e7" : "#52525b",
-            opacity: matches ? 1 : 0.2,
+            fill: "#e4e4e7",
           },
         };
       }),
     );
-  }, [activeFlow, setEdges]);
+  }, [activeFlow, selectedNodeId, setEdges]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
