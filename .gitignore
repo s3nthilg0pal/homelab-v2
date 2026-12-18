@@ -1,6 +1,6 @@
 # Runtime secrets and persistent data
 .env
-data/
+/data/
 *.dump
 *.sql
 *.sql.gz
