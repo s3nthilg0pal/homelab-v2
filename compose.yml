@@ -147,6 +147,18 @@ services:
       WATCHTOWER_POLL_INTERVAL: "300"
       TZ: Pacific/Auckland
 
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?Set CLOUDFLARED_TOKEN in .env}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
 networks:
   homelab:
     driver: bridge

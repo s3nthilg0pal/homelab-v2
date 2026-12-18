@@ -5,7 +5,7 @@ Single-host bare-metal Debian homelab managed with Docker Compose, Caddy, and Ta
 ## Architecture
 
 - **Host:** One bare-metal Debian server (`homelab`) — no Proxmox, Terraform, or Ansible.
-- **Access:** [Tailscale](https://tailscale.com/) (`ssh homelab` via Tailscale SSH, no SSH key files) + **Caddy** with **Cloudflare DNS-01** TLS bound strictly to `${TAILSCALE_IP}` (no open router ports, no LAN exposure).
+- **Access:** [Tailscale](https://tailscale.com/) (`ssh homelab` via Tailscale SSH, no SSH key files) + **Caddy** with **Cloudflare DNS-01** TLS bound strictly to `${TAILSCALE_IP}` (private Tailscale-only HTTPS) + **Cloudflare Tunnel** (`cloudflared`) for selective public API exposure (e.g., Apple Shortcuts calling `gym-api` without Tailscale), with zero open router ports.
 - **Database:** `postgres:17-alpine` on an isolated Docker bridge network (`homelab`) + `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`) running daily rotating `pg_dump` backups to `./data/backups`.
 - **Apps:** `gym-api`, `senthilindex-api` (no Ollama), and `movie-grabber-api`.
 - **Auto-deploys:** `watchtower` (`nickfedor/watchtower:latest`) with opt-in labels (`WATCHTOWER_LABEL_ENABLE=true`), polling GHCR every 5 minutes for labeled app containers only.
@@ -48,7 +48,12 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Fill in `HOMELAB_DOMAIN`, `TAILSCALE_IP`, `CLOUDFLARE_API_TOKEN`, database passwords, and API keys. Save a copy of `.env` in your password manager.
+Fill in `HOMELAB_DOMAIN`, `TAILSCALE_IP`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARED_TOKEN`, database passwords, and API keys. Save a copy of `.env` in your password manager.
+
+In **Cloudflare Zero Trust → Networks → Tunnels**, configure any public hostnames you want exposed without Tailscale to target the internal Docker service URLs:
+- `gym-api`: `http://gym-api:8080`
+- `senthilindex-api`: `http://senthilindex-api:8080`
+- `movie-grabber-api`: `http://movie-grabber-api:3000`
 
 > **Note:** Keep `GYM_DB_PASSWORD` URL-safe (letters/digits/`-`/`_`/`.`, avoiding `@ : / ? # %`) because `DATABASE_URL` interpolates it directly.
 
