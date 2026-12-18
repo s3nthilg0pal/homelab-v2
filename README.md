@@ -1,182 +1,137 @@
-# Homelab infrastructure
+# Homelab
 
-Terraform provisions Proxmox VMs. Cloud-init creates the initial user and SSH
-access. Ansible configures Debian, Docker, and the API containers.
+Single-host bare-metal Debian homelab managed with Docker Compose, Caddy, and Tailscale.
 
-The existing PostgreSQL VM (`192.168.0.74`) is deliberately not managed here.
-This prevents an accidental Terraform destroy from removing the databases.
+## Architecture
 
-## One-time prerequisites
+- **Host:** One bare-metal Debian server (`homelab`) — no Proxmox, Terraform, or Ansible.
+- **Access:** [Tailscale](https://tailscale.com/) (`ssh homelab` via Tailscale SSH, no SSH key files) + **Caddy** with **Cloudflare DNS-01** TLS bound strictly to `${TAILSCALE_IP}` (no open router ports, no LAN exposure).
+- **Database:** `postgres:17-alpine` on an isolated Docker bridge network (`homelab`) + `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`) running daily rotating `pg_dump` backups to `./data/backups`.
+- **Apps:** `gym-api`, `senthilindex-api` (no Ollama), and `movie-grabber-api`.
+- **Auto-deploys:** `watchtower` (`nickfedor/watchtower:latest`) with opt-in labels (`WATCHTOWER_LABEL_ENABLE=true`), polling GHCR every 5 minutes for labeled app containers only.
 
-1. Create the `terraform@pve!provider` API token in Proxmox.
-2. Install the tools declared in `mise.toml`:
+> Legacy Terraform, Ansible, and `mise.toml` files from the previous multi-VM setup live in [`archive/`](./archive) until cutover is complete.
 
-   ```bash
-   mise install
-   ```
+---
 
-3. Create an SSH key if one does not exist:
+## 1. Fresh Server Setup
 
-   ```bash
-   ssh-keygen -t ed25519 -a 100
-   ```
+Install minimal Debian (Debian 12 or 13 netinst, **SSH server** + **standard system utilities**, user `senthil`, hostname `homelab`).
 
-4. Copy the Terraform variable example:
-
-   ```bash
-   cp terraform/terraform.tfvars.example terraform/terraform.tfvars
-   ```
-
-5. Confirm `proxmox_node_name` in `terraform.tfvars` matches the node name in
-   the Proxmox UI. Common values are `pve`, `pve1`, or the installed hostname.
-
-6. Load the Proxmox token without writing it to Terraform files:
-
-   ```bash
-   read -rsp "Proxmox API token: " PROXMOX_VE_API_TOKEN
-   echo
-   export PROXMOX_VE_API_TOKEN
-   ```
-
-   Paste the complete value in this form:
-
-   ```text
-   terraform@pve!provider=TOKEN-SECRET
-   ```
-
-## Provision `apps01`
-
-Review the plan carefully. Terraform is allowed to create and destroy the VM it
-manages.
+Then clone this repo and run the one-time bootstrap script:
 
 ```bash
-cd terraform
-terraform init
-terraform fmt -check
-terraform validate
-terraform plan -out=apps01.tfplan
-terraform apply apps01.tfplan
+sudo apt update && sudo apt install -y git curl
+sudo mkdir -p /srv/homelab && sudo chown "$USER:$USER" /srv/homelab
+git clone https://github.com/s3nthilg0pal/homelab-v2.git /srv/homelab
+cd /srv/homelab
+sudo ./scripts/bootstrap.sh
 ```
 
-Wait for cloud-init and SSH:
+Log out and back in (or verify `ssh homelab` over Tailscale from your laptop) so your user's `docker` group membership applies. Once `ssh homelab` works, you can optionally close LAN SSH:
 
 ```bash
-ssh senthil@192.168.0.90
+sudo ufw delete limit 22/tcp
 ```
 
-## Configure secrets
+---
 
-Install the local tools and required Ansible collections:
+## 2. Cloudflare DNS & `.env`
+
+1. In **Cloudflare DNS**, create a wildcard `A` record (for example `*.home` → `<TAILSCALE_IP>` from `tailscale ip -4`) with **Proxy status: DNS only (grey cloud)**.
+2. Create a scoped Cloudflare API Token with **`Zone:Zone:Read`** and **`Zone:DNS:Edit`** for that zone.
+3. Create `.env` on the server:
 
 ```bash
-mise install
-mise exec -- ansible-galaxy collection install \
-  -r ansible/playbooks/collections/requirements.yml
+cd /srv/homelab
+cp .env.example .env
+chmod 600 .env
 ```
 
-Run deployment commands from a machine on the home network (or connected by
-VPN) with SSH access to `senthil@192.168.0.90`. For example, verify SSH with:
+Fill in `HOMELAB_DOMAIN`, `TAILSCALE_IP`, `CLOUDFLARE_API_TOKEN`, database passwords, and API keys. Save a copy of `.env` in your password manager.
+
+> **Note:** Keep `GYM_DB_PASSWORD` URL-safe (letters/digits/`-`/`_`/`.`, avoiding `@ : / ? # %`) because `DATABASE_URL` interpolates it directly.
+
+If any GHCR images are private, authenticate Docker once and uncomment the `/root/.docker/config.json:/config.json:ro` mount on `watchtower` in `compose.yml`:
 
 ```bash
-ssh -i ~/.ssh/id_ed25519_homelab senthil@192.168.0.90
+docker login ghcr.io
 ```
 
-If your SSH key has a different filename, substitute its private-key path in
-the commands below.
+---
 
-Create the encrypted Vault file from the documented example:
+## 3. Restore PostgreSQL 17 Dumps (Cutover)
+
+Start `postgres` first so `scripts/init-dbs.sh` initializes the `gym` and `senthilindex` databases and roles:
 
 ```bash
-cp ansible/group_vars/all/vault.yml.example /tmp/homelab-vault.yml
-ansible-vault encrypt /tmp/homelab-vault.yml \
-  --output ansible/group_vars/all/vault.yml
-rm /tmp/homelab-vault.yml
+cd /srv/homelab
+docker compose up -d postgres
+docker compose exec postgres pg_isready -U postgres
 ```
 
-Edit it later with:
+Copy your `.dump` files from your backup machine (`~/homelab-db-backups/.../*.dump`) to `homelab:/tmp/`, then restore:
 
 ```bash
-ansible-vault edit ansible/group_vars/all/vault.yml
+docker compose exec -T postgres pg_restore -U postgres -d gym --no-owner --role=gym_api --clean --if-exists < /tmp/gym.dump
+docker compose exec -T postgres pg_restore -U postgres -d senthilindex --no-owner --role=senthilindex_api --clean --if-exists < /tmp/senthilindex.dump
+rm -f /tmp/gym.dump /tmp/senthilindex.dump
 ```
 
-## Configure and deploy the API VM
+Verify tables in `psql`:
 
 ```bash
-cd ansible
-ansible-playbook playbooks/apps.yml --ask-become-pass --ask-vault-pass
+docker compose exec postgres psql -U postgres -d gym -c "\dt"
+docker compose exec postgres psql -U postgres -d senthilindex -c "\dt"
 ```
 
-Check the result:
+---
+
+## 4. Start & Verify Full Stack
+
+Build Caddy (with the Cloudflare DNS plugin) and start all services:
 
 ```bash
-curl --fail http://192.168.0.90:8080/health
-curl --fail http://192.168.0.90:8081/health
+cd /srv/homelab
+docker compose up -d --build
+docker compose ps
 ```
 
-If Senthil API uses a health path other than `/health`, update the check to
-match the application.
+Verification checks:
+- **Container health:** `docker compose ps` shows `postgres`, `gym-api`, `senthilindex-api`, and `movie-grabber-api` as `healthy`.
+- **`senthilindex-api` boot check:** `docker compose logs senthilindex-api` shows clean startup without Ollama settings.
+- **HTTPS over Tailscale:**
+  ```bash
+  curl -fsS "https://gym.${HOMELAB_DOMAIN}/health"
+  curl -fsS "https://senthil.${HOMELAB_DOMAIN}/healthz"
+  curl -fsS "https://movies.${HOMELAB_DOMAIN}/health"
+  ```
+- **Manual backup drill:**
+  ```bash
+  docker compose exec pg-backup /backup.sh
+  ls -lh /srv/homelab/data/backups/
+  ```
 
-## Normal changes
+---
 
-Infrastructure change:
+## Day-to-Day Operations
 
 ```bash
-cd terraform
-terraform plan
-terraform apply
+# View container status & logs
+docker compose ps
+docker compose logs -f gym-api senthilindex-api movie-grabber-api caddy
+
+# Apply config or Caddyfile changes
+git pull
+docker compose up -d --build
+
+# Force immediate image pull (Watchtower also checks every 5 minutes)
+docker compose pull gym-api senthilindex-api movie-grabber-api
+docker compose up -d
 ```
 
-Guest configuration change:
+### Disaster Recovery (~15 Minutes)
 
-```bash
-cd ansible
-mise exec -- ansible-playbook playbooks/apps.yml \
-  --ask-become-pass --ask-vault-pass \
-  -e "ansible_ssh_private_key_file=$HOME/.ssh/id_ed25519_homelab"
-```
-
-Application code changes must first be built and published to the image tag
-configured in `ansible/group_vars/all/vars.yml`. For Gym, CI publishes
-`ghcr.io/s3nthilg0pal/gym-api:main`. After that build succeeds, force the VM to
-pull and restart the new image:
-
-```bash
-cd ansible
-ANSIBLE_SSH_ARGS='-F /dev/null -o ControlMaster=auto -o ControlPersist=60s' \
-  mise exec -- ansible-playbook playbooks/deploy_gym_image.yml \
-  -i inventory/production.yml \
-  -e "ansible_ssh_private_key_file=$HOME/.ssh/id_ed25519_homelab"
-```
-
-The force-pull command reuses the Gym environment already on the VM. The
-`playbooks/gym.yml` playbook also updates the Gym environment from the encrypted
-Vault file, so use it when changing VM configuration or Gym secrets. The
-playbook's deploy handler runs when its Compose or environment template changes;
-for code-only image updates, use `playbooks/deploy_gym_image.yml`.
-
-## Run Gym deployments from Semaphore UI
-
-Semaphore runs playbooks from a Git checkout. Add this repo as a Repository in
-Semaphore, then create an Ansible task template with these settings:
-
-| Setting | Value |
-| --- | --- |
-| Repository | This homelab repo, on the branch you deploy from |
-| Playbook | `ansible/playbooks/deploy_gym_image.yml` |
-| Working directory | `ansible` |
-| Inventory | File: `ansible/inventory/production.yml` |
-| Inventory user credential | SSH key for `senthil` that is authorized on `apps01` |
-| Sudo credential | None if `senthil` can run sudo without a password |
-
-No Vault password is needed for this image-only deployment. Semaphore reads the
-collections dependency from `ansible/playbooks/collections/requirements.yml`.
-For full app configuration via `playbooks/apps.yml`, store the Vault password
-as a Semaphore Vault credential and attach it to that task template.
-
-Semaphore's task templates pair a Git repository, playbook, inventory, and
-credentials; see the [Ansible template guide](https://semaphoreui.com/docs/user-guide/task-templates/apps/ansible)
-and [repository requirements guide](https://semaphoreui.com/docs/user-guide/repositories).
-
-Do not commit API tokens, Vault passwords, `.env` files, Terraform state, or
-database dumps. Local Terraform state is sensitive and must be backed up to an
-encrypted location before this becomes the only copy.
+1. Install minimal Debian on a spare machine and clone this repository to `/srv/homelab`.
+2. Run `sudo ./scripts/bootstrap.sh`, update the Cloudflare DNS `A` record to the new machine's Tailscale IP, and restore `.env` from your password manager.
+3. Restore the latest `pg-backup` dumps from `/srv/homelab/data/backups/` (or offsite copy) into `postgres`, then run `docker compose up -d --build`.

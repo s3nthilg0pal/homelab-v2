@@ -1,0 +1,21 @@
+(cloudflare_tls) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+}
+
+gym.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy gym-api:8080
+}
+
+senthil.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy senthilindex-api:8080
+}
+
+movies.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy movie-grabber-api:3000
+}

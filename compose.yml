@@ -1,0 +1,152 @@
+services:
+  caddy:
+    build: ./caddy
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP:-127.0.0.1}:80:80"
+      - "${TAILSCALE_IP:-127.0.0.1}:443:443"
+      - "${TAILSCALE_IP:-127.0.0.1}:443:443/udp"
+    environment:
+      HOMELAB_DOMAIN: ${HOMELAB_DOMAIN:?Set HOMELAB_DOMAIN in .env}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config
+    networks:
+      - homelab
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      GYM_DB_USER: ${GYM_DB_USER:-gym_api}
+      GYM_DB_PASSWORD: ${GYM_DB_PASSWORD:?Set GYM_DB_PASSWORD in .env}
+      SENTHILINDEX_DB_USER: ${SENTHILINDEX_DB_USER:-senthilindex_api}
+      SENTHILINDEX_DB_PASSWORD: ${SENTHILINDEX_DB_PASSWORD:?Set SENTHILINDEX_DB_PASSWORD in .env}
+      TZ: Pacific/Auckland
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./scripts/init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - homelab
+
+  pg-backup:
+    image: prodrigestivill/postgres-backup-local:17-alpine
+    container_name: pg-backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: gym,senthilindex
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: "14"
+      BACKUP_KEEP_WEEKS: "8"
+      BACKUP_KEEP_MONTHS: "6"
+      TZ: Pacific/Auckland
+    volumes:
+      - ./data/backups:/backups
+    networks:
+      - homelab
+
+  gym-api:
+    image: ghcr.io/s3nthilg0pal/gym-api:main
+    container_name: gym-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${GYM_DB_USER:-gym_api}:${GYM_DB_PASSWORD:?Set GYM_DB_PASSWORD in .env}@postgres:5432/gym?sslmode=disable
+      API_KEY: ${GYM_API_KEY:?Set GYM_API_KEY in .env}
+      PORT: "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
+  senthilindex-api:
+    image: ghcr.io/s3nthilg0pal/senthil-api:${SENTHILINDEX_TAG:-main}
+    container_name: senthilindex-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=senthilindex;Username=${SENTHILINDEX_DB_USER:-senthilindex_api};Password=${SENTHILINDEX_DB_PASSWORD:?Set SENTHILINDEX_DB_PASSWORD in .env}
+      Auth__ApiKey: ${SENTHILINDEX_API_KEY:?Set SENTHILINDEX_API_KEY in .env}
+      DeployWebhook__Enabled: "false"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
+  movie-grabber-api:
+    image: ghcr.io/s3nthilg0pal/movie-grabber:main
+    container_name: movie-grabber-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
+  watchtower:
+    image: nickfedor/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Uncomment if any GHCR images are private (after running `docker login ghcr.io` on the host):
+      # - /root/.docker/config.json:/config.json:ro
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: "300"
+      TZ: Pacific/Auckland
+
+networks:
+  homelab:
+    driver: bridge
