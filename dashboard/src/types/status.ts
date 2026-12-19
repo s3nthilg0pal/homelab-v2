@@ -52,6 +52,16 @@ export interface GitHubRunStatus {
   htmlUrl: string;
 }
 
+export interface RemoteNodeStatus {
+  id: string;
+  name: string;
+  tailscaleIp: string;
+  online: boolean;
+  error?: string;
+  host: HostInfo | null;
+  containers: ContainerStatus[];
+}
+
 export interface HomelabStatusResponse {
   generatedAt: string;
   domain: string;
@@ -61,6 +71,7 @@ export interface HomelabStatusResponse {
   dockerError?: string;
   host: HostInfo | null;
   containers: ContainerStatus[];
+  remoteNodes: RemoteNodeStatus[];
   probes: Record<string, ProbeResult>;
   backups: BackupFileStatus[];
   githubRuns: GitHubRunStatus[];

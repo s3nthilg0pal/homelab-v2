@@ -58,7 +58,11 @@ export function InspectorDrawer({
 
   const showBackups = node.id === "postgres" || node.id === "pg-backup";
   const showGithubRuns = node.id === "github-actions" || node.id === "github-repos";
-  const showHostSpecs = node.id === "host-homelab" && status?.host;
+  const matchedRemoteNode =
+    status?.remoteNodes?.find((r) => r.id === node.id || r.id === node.parentId) ?? null;
+  const inspectedHost =
+    node.id === "host-homelab" ? status?.host ?? null : matchedRemoteNode?.host ?? null;
+  const remoteContainers = matchedRemoteNode?.containers ?? [];
 
   return (
     <aside className="absolute right-3 top-3 bottom-3 z-20 flex w-[360px] max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-card/95 shadow-2xl backdrop-blur-md">
@@ -87,7 +91,7 @@ export function InspectorDrawer({
             ))}
           </div>
 
-          {showHostSpecs && status?.host && (
+          {inspectedHost && (
             <>
               <Separator />
               <div className="space-y-2">
@@ -99,19 +103,49 @@ export function InspectorDrawer({
                   <div>
                     <div className="text-[10px] text-muted-foreground">CPUs / RAM</div>
                     <div className="font-mono text-zinc-200">
-                      {status.host.cpus} vCPU · {formatBytes(status.host.memTotalBytes)}
+                      {inspectedHost.cpus} vCPU · {formatBytes(inspectedHost.memTotalBytes)}
                     </div>
                   </div>
                   <div>
                     <div className="text-[10px] text-muted-foreground">Docker Engine</div>
-                    <div className="font-mono text-zinc-200">{status.host.dockerVersion}</div>
+                    <div className="font-mono text-zinc-200">{inspectedHost.dockerVersion}</div>
                   </div>
                   <div className="col-span-2">
                     <div className="text-[10px] text-muted-foreground">Containers</div>
                     <div className="font-mono text-zinc-200">
-                      {status.host.containersRunning} / {status.host.containersTotal} running
+                      {inspectedHost.containersRunning} / {inspectedHost.containersTotal} running
                     </div>
                   </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {remoteContainers.length > 0 && (
+            <>
+              <Separator />
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <Container className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Running Containers ({remoteContainers.length})</span>
+                </div>
+                <div className="space-y-1.5">
+                  {remoteContainers.map((rc) => (
+                    <div
+                      key={rc.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-mono font-medium text-zinc-200">{rc.name}</div>
+                        <div className="truncate font-mono text-[10px] text-muted-foreground">
+                          {rc.image}
+                        </div>
+                      </div>
+                      <Badge variant={rc.state === "running" ? "success" : "warning"}>
+                        {rc.state}
+                      </Badge>
+                    </div>
+                  ))}
                 </div>
               </div>
             </>

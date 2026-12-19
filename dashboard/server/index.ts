@@ -11,6 +11,7 @@ import type {
   HomelabStatusResponse,
   HostInfo,
   ProbeResult,
+  RemoteNodeStatus,
 } from "../src/types/status.js";
 
 const PORT = Number(process.env.PORT || 3001);
@@ -19,6 +20,8 @@ const BACKUP_META_FILE = process.env.BACKUP_META_FILE || "/data/backup-meta/late
 const HOMELAB_DOMAIN = process.env.HOMELAB_DOMAIN || "home.senthil.nz";
 const TAILSCALE_IP = process.env.TAILSCALE_IP || "100.97.187.56";
 const HOME_PC_TAILSCALE_IP = process.env.HOME_PC_TAILSCALE_IP || "100.87.239.103";
+const HOMELAB_2_TAILSCALE_IP = process.env.HOMELAB_2_TAILSCALE_IP || "100.89.156.94";
+const HOMELAB_3_TAILSCALE_IP = process.env.HOMELAB_3_TAILSCALE_IP || "100.80.47.27";
 const GITHUB_REPO = process.env.GITHUB_REPO || "s3nthilg0pal/homelab-v2";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -177,8 +180,8 @@ function verifyAuth(req: http.IncomingMessage): AuthCheckResult {
   return verifyForwardAuth(req);
 }
 
-async function dockerProxyGet<T>(apiPath: string): Promise<T> {
-  const res = await fetch(`${DOCKER_PROXY_URL}${apiPath}`, {
+async function dockerProxyGet<T>(apiPath: string, baseUrl = DOCKER_PROXY_URL): Promise<T> {
+  const res = await fetch(`${baseUrl}${apiPath}`, {
     method: "GET",
     signal: AbortSignal.timeout(3000),
     headers: { Accept: "application/json" },
@@ -198,13 +201,13 @@ function parseHealthFromStatus(statusText: string): ContainerHealth {
   return "none";
 }
 
-async function fetchDockerSnapshot(): Promise<{
+async function fetchDockerSnapshot(proxyUrl = DOCKER_PROXY_URL): Promise<{
   dockerAvailable: boolean;
   dockerError?: string;
   host: HostInfo | null;
   containers: ContainerStatus[];
 }> {
-  if (!DOCKER_PROXY_URL) {
+  if (!proxyUrl) {
     return {
       dockerAvailable: false,
       dockerError: "Docker proxy URL not configured in this environment",
@@ -215,8 +218,8 @@ async function fetchDockerSnapshot(): Promise<{
 
   try {
     const [rawContainers, rawInfo] = await Promise.all([
-      dockerProxyGet<DockerRawContainer[]>("/containers/json?all=1"),
-      dockerProxyGet<DockerRawInfo>("/info"),
+      dockerProxyGet<DockerRawContainer[]>("/containers/json?all=1", proxyUrl),
+      dockerProxyGet<DockerRawInfo>("/info", proxyUrl),
     ]);
 
     const containers: ContainerStatus[] = rawContainers
@@ -258,6 +261,23 @@ async function fetchDockerSnapshot(): Promise<{
       containers: [],
     };
   }
+}
+
+async function fetchRemoteNode(
+  id: string,
+  name: string,
+  tailscaleIp: string,
+): Promise<RemoteNodeStatus> {
+  const snap = await fetchDockerSnapshot(`http://${tailscaleIp}:2375`);
+  return {
+    id,
+    name,
+    tailscaleIp,
+    online: snap.dockerAvailable,
+    error: snap.dockerError,
+    host: snap.host,
+    containers: snap.containers,
+  };
 }
 
 async function probeHttp(id: string, url: string): Promise<ProbeResult> {
@@ -389,8 +409,12 @@ async function collectStatus(force = false): Promise<HomelabStatusResponse> {
     ["home-pc-prometheus", `http://${HOME_PC_TAILSCALE_IP}:9090/-/healthy`],
   ];
 
-  const [docker, probeResults, backups, github] = await Promise.all([
+  const [docker, remoteNodes, probeResults, backups, github] = await Promise.all([
     fetchDockerSnapshot(),
+    Promise.all([
+      fetchRemoteNode("host-homelab-2", "homelab-2", HOMELAB_2_TAILSCALE_IP),
+      fetchRemoteNode("host-homelab-3", "homelab-3", HOMELAB_3_TAILSCALE_IP),
+    ]),
     Promise.all(probeTargets.map(([id, url]) => probeHttp(id, url))),
     fetchBackups(),
     fetchGithubRuns(force),
@@ -410,6 +434,7 @@ async function collectStatus(force = false): Promise<HomelabStatusResponse> {
     dockerError: docker.dockerError,
     host: docker.host,
     containers: docker.containers,
+    remoteNodes,
     probes,
     backups,
     githubRuns: github.runs,

@@ -99,6 +99,50 @@ function computeRuntimeMeta(
     };
   }
 
+  if (node.id === "host-home-pc") {
+    const jellyfinProbe = status.probes["home-pc-jellyfin"];
+    return {
+      tone: jellyfinProbe?.ok ? "healthy" : "error",
+      statusLabel: jellyfinProbe?.ok ? "Online" : "Offline",
+      dimmed,
+    };
+  }
+
+  const remoteNode = status.remoteNodes?.find((r) => r.id === node.id);
+  if (remoteNode) {
+    if (!remoteNode.online) {
+      return {
+        tone: "error",
+        statusLabel: "Offline",
+        dimmed,
+      };
+    }
+    const running = remoteNode.host?.containersRunning ?? remoteNode.containers.length;
+    const total = remoteNode.host?.containersTotal ?? remoteNode.containers.length;
+    return {
+      tone: running === total && total > 0 ? "healthy" : "warning",
+      statusLabel: `${running}/${total} containers running`,
+      dimmed,
+    };
+  }
+
+  if (node.id === "homelab-2-docker" || node.id === "homelab-3-docker") {
+    const parentNode = status.remoteNodes?.find((r) => r.id === node.parentId);
+    if (!parentNode?.online || !parentNode.host) {
+      return {
+        tone: "error",
+        statusLabel: "Unreachable",
+        dimmed,
+      };
+    }
+    return {
+      tone: "healthy",
+      statusLabel: `Docker ${parentNode.host.dockerVersion}`,
+      secondaryLabel: `${parentNode.host.cpus} vCPU · ${Math.round(parentNode.host.memTotalBytes / 1024 ** 3)} GB`,
+      dimmed,
+    };
+  }
+
   if (node.id === "github-actions") {
     if (!latestRun) {
       return {

@@ -11,6 +11,12 @@ interface InventoryViewProps {
 
 export function InventoryView({ status }: InventoryViewProps) {
   const probes = Object.values(status?.probes ?? {});
+  const allContainers = [
+    ...(status?.containers ?? []).map((c) => ({ ...c, hostName: "homelab" })),
+    ...(status?.remoteNodes ?? []).flatMap((node) =>
+      node.containers.map((c) => ({ ...c, hostName: node.name })),
+    ),
+  ];
 
   return (
     <ScrollArea className="h-full w-full">
@@ -120,21 +126,61 @@ export function InventoryView({ status }: InventoryViewProps) {
               </div>
             </CardContent>
           </Card>
+
+          {(status?.remoteNodes ?? []).map((node) => (
+            <Card key={node.id}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <Server className="h-4 w-4 text-emerald-400" />
+                    {node.name} (Debian 13 Node)
+                  </CardTitle>
+                  <Badge variant={node.online ? "success" : "destructive"}>
+                    {node.online ? "Online" : "Offline"}
+                  </Badge>
+                </div>
+                <CardDescription>
+                  Tailscale IP: {node.tailscaleIp} · Tag: tag:homelab · Read-only Proxy
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <div className="text-[10px] text-muted-foreground">Compute</div>
+                  <div className="mt-0.5 font-mono text-zinc-100">
+                    {node.host ? `${node.host.cpus} vCPU` : "—"}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <div className="text-[10px] text-muted-foreground">Memory</div>
+                  <div className="mt-0.5 font-mono text-zinc-100">
+                    {node.host ? formatBytes(node.host.memTotalBytes) : "—"}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <div className="text-[10px] text-muted-foreground">Docker</div>
+                  <div className="mt-0.5 font-mono text-zinc-100">
+                    {node.host?.dockerVersion || "—"}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Docker Containers on homelab</CardTitle>
+            <CardTitle>Docker Containers Across Homelab Nodes</CardTitle>
             <CardDescription>
               Live state queried read-only via docker-socket-proxy
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {status?.containers.length ? (
+            {allContainers.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium">Host</th>
                       <th className="py-2 pr-3 font-medium">Container</th>
                       <th className="py-2 pr-3 font-medium">Image</th>
                       <th className="py-2 pr-3 font-medium">Status</th>
@@ -142,8 +188,9 @@ export function InventoryView({ status }: InventoryViewProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {status.containers.map((c) => (
-                      <tr key={c.id} className="hover:bg-accent/30">
+                    {allContainers.map((c) => (
+                      <tr key={`${c.hostName}-${c.id}`} className="hover:bg-accent/30">
+                        <td className="py-2 pr-3 font-mono text-zinc-400">{c.hostName}</td>
                         <td className="py-2 pr-3 font-mono font-medium text-zinc-100">{c.name}</td>
                         <td className="py-2 pr-3 font-mono text-[11px] text-zinc-400">{c.image}</td>
                         <td className="py-2 pr-3">

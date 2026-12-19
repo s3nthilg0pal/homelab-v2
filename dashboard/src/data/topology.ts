@@ -151,7 +151,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       kind: "cloud",
       iconKey: "network",
       description:
-        "Zero-config encrypted mesh connecting your devices, GitHub CI (`tag:ci`), `pi` (`100.102.178.41`), and `homelab` (`100.97.187.56`).",
+        "Zero-config encrypted mesh connecting your devices, GitHub CI (`tag:ci`), `pi` (`100.102.178.41`), `home-pc` (`100.87.239.103`), `homelab` (`100.97.187.56`), `homelab-2` (`100.89.156.94`), and `homelab-3` (`100.80.47.27`).",
       tags: ["100.x.y.z", "ACLs", "tag:homelab"],
       flows: ["all", "tailscale", "deploy", "tunnel"],
     },
@@ -476,11 +476,11 @@ export const INITIAL_NODES: HomelabNode[] = [
     },
   },
 
-  // Column 6: Machine home-pc (Bazzite Linux media & observability)
+  // Column 6: Remote hosts (home-pc, homelab-2, homelab-3)
   {
     id: "host-home-pc",
     type: "hostGroup",
-    position: { x: 1620, y: 170 },
+    position: { x: 1620, y: 20 },
     style: { width: 270, height: 310 },
     data: {
       title: "home-pc",
@@ -542,6 +542,78 @@ export const INITIAL_NODES: HomelabNode[] = [
       tags: ["Authelia SSO", "Metrics"],
       flows: ["all", "tailscale"],
       links: [{ label: "Prometheus", url: "https://prometheus.home.senthil.nz" }],
+    },
+  },
+  {
+    id: "host-homelab-2",
+    type: "hostGroup",
+    position: { x: 1620, y: 360 },
+    style: { width: 270, height: 215 },
+    data: {
+      title: "homelab-2",
+      subtitle: "Bare-Metal Debian 13 · 100.89.156.94",
+      kind: "host",
+      iconKey: "server",
+      hostAddress: "100.89.156.94",
+      specs: "HP G2 Mini · UFW Tailscale-only · /srv/homelab",
+      description:
+        "Bare-metal Debian 13 node provisioned via PXE with Docker Engine, Tailscale SSH (`tag:homelab`), strict Tailscale-only UFW, and read-only `docker-socket-proxy` on `:2375`.",
+      tags: ["Debian 13", "Docker", "tag:homelab"],
+      flows: ["all", "tailscale"],
+    },
+  },
+  {
+    id: "homelab-2-docker",
+    type: "serviceNode",
+    parentId: "host-homelab-2",
+    extent: "parent",
+    position: { x: 26, y: 66 },
+    data: {
+      title: "Docker Engine",
+      subtitle: "100.89.156.94:2375 (RO)",
+      kind: "infra",
+      iconKey: "boxes",
+      internalPort: "2375 (Tailscale RO)",
+      description:
+        "Read-only `docker-socket-proxy` (`POST=0`) bound strictly to Tailscale IP `100.89.156.94:2375` so `homelab-dashboard` can monitor host & container telemetry.",
+      tags: ["Debian 13", "Socket Proxy", "tag:homelab"],
+      flows: ["all", "tailscale"],
+    },
+  },
+  {
+    id: "host-homelab-3",
+    type: "hostGroup",
+    position: { x: 1620, y: 605 },
+    style: { width: 270, height: 215 },
+    data: {
+      title: "homelab-3",
+      subtitle: "Bare-Metal Debian 13 · 100.80.47.27",
+      kind: "host",
+      iconKey: "server",
+      hostAddress: "100.80.47.27",
+      specs: "HP G2 Mini · UFW Tailscale-only · /srv/homelab",
+      description:
+        "Bare-metal Debian 13 node provisioned via PXE with Docker Engine, Tailscale SSH (`tag:homelab`), strict Tailscale-only UFW, and read-only `docker-socket-proxy` on `:2375`.",
+      tags: ["Debian 13", "Docker", "tag:homelab"],
+      flows: ["all", "tailscale"],
+    },
+  },
+  {
+    id: "homelab-3-docker",
+    type: "serviceNode",
+    parentId: "host-homelab-3",
+    extent: "parent",
+    position: { x: 26, y: 66 },
+    data: {
+      title: "Docker Engine",
+      subtitle: "100.80.47.27:2375 (RO)",
+      kind: "infra",
+      iconKey: "boxes",
+      internalPort: "2375 (Tailscale RO)",
+      description:
+        "Read-only `docker-socket-proxy` (`POST=0`) bound strictly to Tailscale IP `100.80.47.27:2375` so `homelab-dashboard` can monitor host & container telemetry.",
+      tags: ["Debian 13", "Socket Proxy", "tag:homelab"],
+      flows: ["all", "tailscale"],
     },
   },
 ];
@@ -635,6 +707,30 @@ export const INITIAL_EDGES: HomelabEdge[] = [
       flows: ["all", "tailscale"],
       color: C.tailscale,
       labelText: "prometheus",
+      secondary: true,
+    },
+  },
+  {
+    id: "e-dash-homelab2",
+    source: "homelab-dashboard",
+    target: "homelab-2-docker",
+    type: "default",
+    data: {
+      flows: ["all", "tailscale"],
+      color: C.tailscale,
+      labelText: "Tailscale :2375 (RO)",
+      secondary: true,
+    },
+  },
+  {
+    id: "e-dash-homelab3",
+    source: "homelab-dashboard",
+    target: "homelab-3-docker",
+    type: "default",
+    data: {
+      flows: ["all", "tailscale"],
+      color: C.tailscale,
+      labelText: "Tailscale :2375 (RO)",
       secondary: true,
     },
   },
