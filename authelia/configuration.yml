@@ -85,7 +85,7 @@ identity_providers:
         claims_policy: 'wud_policy'
         require_pkce: true
         pkce_challenge_method: 'S256'
-        token_endpoint_auth_method: 'client_secret_basic'
+        token_endpoint_auth_method: 'client_secret_post'
         redirect_uris:
           - 'https://wud.home.senthil.nz/auth/oidc/authelia/cb'
         scopes:
