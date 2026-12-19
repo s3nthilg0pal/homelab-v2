@@ -12,39 +12,107 @@
 	}
 }
 
-# Tailscale-only Authelia SSO portal. Never expose auth.* via public Cloudflare tunnels.
-auth.{$HOMELAB_DOMAIN} {
+*.{$HOMELAB_DOMAIN} {
 	import cloudflare_tls
-	reverse_proxy authelia:9091
-}
 
-gym.{$HOMELAB_DOMAIN} {
-	import cloudflare_tls
-	reverse_proxy gym-api:8080
-}
-
-senthil.{$HOMELAB_DOMAIN} {
-	import cloudflare_tls
-	reverse_proxy senthilindex-api:8080
-}
-
-movies.{$HOMELAB_DOMAIN} {
-	import cloudflare_tls
-	reverse_proxy movie-grabber-api:3000
-}
-
-# Tailscale-only + Authelia SSO protected. Never expose dash.* via public Cloudflare tunnels.
-dash.{$HOMELAB_DOMAIN} {
-	import cloudflare_tls
-	import authelia_auth
-	reverse_proxy homelab-dashboard:3001 {
-		header_up X-Auth-Proxy-Secret {$DASH_PROXY_SECRET}
+	# Tailscale-only Authelia SSO portal. Never expose auth.* via public Cloudflare tunnels.
+	@auth host auth.{$HOMELAB_DOMAIN}
+	handle @auth {
+		reverse_proxy authelia:9091
 	}
-}
 
-# Tailscale-only + Authelia SSO protected. Never expose wud.* via public Cloudflare tunnels.
-wud.{$HOMELAB_DOMAIN} {
-	import cloudflare_tls
-	import authelia_auth
-	reverse_proxy wud:3000
+	# Homelab APIs
+	@gym host gym.{$HOMELAB_DOMAIN}
+	handle @gym {
+		reverse_proxy gym-api:8080
+	}
+
+	@senthil host senthil.{$HOMELAB_DOMAIN}
+	handle @senthil {
+		reverse_proxy senthilindex-api:8080
+	}
+
+	@movies host movies.{$HOMELAB_DOMAIN}
+	handle @movies {
+		reverse_proxy movie-grabber-api:3000
+	}
+
+	# Tailscale-only + Authelia SSO protected homelab UIs. Never expose via public tunnels.
+	@dash host dash.{$HOMELAB_DOMAIN}
+	handle @dash {
+		import authelia_auth
+		reverse_proxy homelab-dashboard:3001 {
+			header_up X-Auth-Proxy-Secret {$DASH_PROXY_SECRET}
+		}
+	}
+
+	@wud host wud.{$HOMELAB_DOMAIN}
+	handle @wud {
+		import authelia_auth
+		reverse_proxy wud:3000
+	}
+
+	# home-pc (Bazzite Quadlet media stack) — direct auth so native TV/iPhone apps work
+	@jellyfin host jellyfin.{$HOMELAB_DOMAIN}
+	handle @jellyfin {
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:8096
+	}
+
+	@seerr host seerr.{$HOMELAB_DOMAIN}
+	handle @seerr {
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:5055
+	}
+
+	# home-pc admin & observability UIs — Tailscale-only + Authelia SSO protected
+	@sonarr host sonarr.{$HOMELAB_DOMAIN}
+	handle @sonarr {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:8989
+	}
+
+	@radarr host radarr.{$HOMELAB_DOMAIN}
+	handle @radarr {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:7878
+	}
+
+	@prowlarr host prowlarr.{$HOMELAB_DOMAIN}
+	handle @prowlarr {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:9696
+	}
+
+	@bazarr host bazarr.{$HOMELAB_DOMAIN}
+	handle @bazarr {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:6767
+	}
+
+	@subgen host subgen.{$HOMELAB_DOMAIN}
+	handle @subgen {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:9000
+	}
+
+	@qbittorrent host qbittorrent.{$HOMELAB_DOMAIN}
+	handle @qbittorrent {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:8080
+	}
+
+	@grafana host grafana.{$HOMELAB_DOMAIN}
+	handle @grafana {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:3000
+	}
+
+	@prometheus host prometheus.{$HOMELAB_DOMAIN}
+	handle @prometheus {
+		import authelia_auth
+		reverse_proxy {$HOME_PC_TAILSCALE_IP}:9090
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
 }

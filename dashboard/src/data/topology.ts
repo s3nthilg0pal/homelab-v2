@@ -475,6 +475,78 @@ export const INITIAL_NODES: HomelabNode[] = [
       flows: ["all", "backup"],
     },
   },
+
+  // Column 6: Machine home-pc (Bazzite Linux media & observability)
+  {
+    id: "host-home-pc",
+    type: "hostGroup",
+    position: { x: 1620, y: 170 },
+    style: { width: 270, height: 310 },
+    data: {
+      title: "home-pc",
+      subtitle: "Bazzite Linux · 100.87.239.103",
+      kind: "host",
+      iconKey: "server",
+      hostAddress: "100.87.239.103",
+      specs: "Podman Quadlets · LAN 192.168.0.163",
+      description:
+        "Bazzite Linux desktop running `s3nthilg0pal/quadlet-media-setup` via rootless Podman Quadlets, proxied under `*.home.senthil.nz` through `homelab`'s Caddy over Tailscale.",
+      tags: ["Bazzite", "Quadlets", "Tailscale"],
+      flows: ["all", "tailscale"],
+    },
+  },
+  {
+    id: "home-pc-media",
+    type: "serviceNode",
+    parentId: "host-home-pc",
+    extent: "parent",
+    position: { x: 26, y: 66 },
+    data: {
+      title: "Media Stack",
+      subtitle: "Jellyfin · Seerr · *arr · qBit",
+      kind: "app",
+      iconKey: "film",
+      probeId: "home-pc-jellyfin",
+      url: "https://jellyfin.home.senthil.nz",
+      description:
+        "8 Podman Quadlet media services on `home-pc`: Jellyfin & Seerr (direct TLS for native TV/iOS apps) plus Sonarr, Radarr, Prowlarr, Bazarr, Subgen, and qBittorrent (Authelia SSO protected).",
+      tags: ["Quadlets", "8 Services", "GPU"],
+      flows: ["all", "tailscale"],
+      links: [
+        { label: "Jellyfin", url: "https://jellyfin.home.senthil.nz" },
+        { label: "Seerr", url: "https://seerr.home.senthil.nz" },
+        { label: "Sonarr", url: "https://sonarr.home.senthil.nz" },
+        { label: "Radarr", url: "https://radarr.home.senthil.nz" },
+        { label: "Prowlarr", url: "https://prowlarr.home.senthil.nz" },
+        { label: "Bazarr", url: "https://bazarr.home.senthil.nz" },
+        { label: "Subgen", url: "https://subgen.home.senthil.nz" },
+        { label: "qBittorrent", url: "https://qbittorrent.home.senthil.nz" },
+      ],
+    },
+  },
+  {
+    id: "home-pc-observability",
+    type: "serviceNode",
+    parentId: "host-home-pc",
+    extent: "parent",
+    position: { x: 26, y: 186 },
+    data: {
+      title: "Observability",
+      subtitle: "Grafana · Prometheus",
+      kind: "infra",
+      iconKey: "database",
+      probeId: "home-pc-grafana",
+      url: "https://grafana.home.senthil.nz",
+      description:
+        "Prometheus, Grafana, and exporters monitoring `home-pc` media libraries, Synology NAS SNMP, and service uptime behind Authelia SSO.",
+      tags: ["Authelia SSO", "Metrics"],
+      flows: ["all", "tailscale"],
+      links: [
+        { label: "Grafana", url: "https://grafana.home.senthil.nz" },
+        { label: "Prometheus", url: "https://prometheus.home.senthil.nz" },
+      ],
+    },
+  },
 ];
 
 const C = {
@@ -544,6 +616,30 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     target: "movie-grabber-api",
     type: "default",
     data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "movies :3000" },
+  },
+  {
+    id: "e-caddy-homepc-media",
+    source: "caddy",
+    target: "home-pc-media",
+    type: "default",
+    data: {
+      flows: ["all", "tailscale"],
+      color: C.tailscale,
+      labelText: "media (Tailscale)",
+      secondary: true,
+    },
+  },
+  {
+    id: "e-caddy-homepc-obs",
+    source: "caddy",
+    target: "home-pc-observability",
+    type: "default",
+    data: {
+      flows: ["all", "tailscale"],
+      color: C.tailscale,
+      labelText: "grafana/prom",
+      secondary: true,
+    },
   },
 
   // Public Cloudflare Tunnel flow

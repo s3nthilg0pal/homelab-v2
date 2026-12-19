@@ -18,6 +18,7 @@ const DOCKER_PROXY_URL = (process.env.DOCKER_PROXY_URL || "").replace(/\/+$/, ""
 const BACKUP_META_FILE = process.env.BACKUP_META_FILE || "/data/backup-meta/latest.json";
 const HOMELAB_DOMAIN = process.env.HOMELAB_DOMAIN || "home.senthil.nz";
 const TAILSCALE_IP = process.env.TAILSCALE_IP || "100.97.187.56";
+const HOME_PC_TAILSCALE_IP = process.env.HOME_PC_TAILSCALE_IP || "100.87.239.103";
 const GITHUB_REPO = process.env.GITHUB_REPO || "s3nthilg0pal/homelab-v2";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -384,6 +385,8 @@ async function collectStatus(force = false): Promise<HomelabStatusResponse> {
     ["senthilindex-api", "http://senthilindex-api:8080/healthz"],
     ["movie-grabber-api", "http://movie-grabber-api:3000/health"],
     ["public-gym-tunnel", "https://gym-api.senthil.nz/health"],
+    ["home-pc-jellyfin", `http://${HOME_PC_TAILSCALE_IP}:8096/health`],
+    ["home-pc-grafana", `http://${HOME_PC_TAILSCALE_IP}:3000/api/health`],
   ];
 
   const [docker, probeResults, backups, github] = await Promise.all([

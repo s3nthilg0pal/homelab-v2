@@ -15,7 +15,7 @@ export function InventoryView({ status }: InventoryViewProps) {
   return (
     <ScrollArea className="h-full w-full">
       <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -82,6 +82,42 @@ export function InventoryView({ status }: InventoryViewProps) {
                 <span className="font-mono text-zinc-300">year-calendar</span>,{" "}
                 <span className="font-mono text-zinc-300">paper</span>, and{" "}
                 <span className="font-mono text-zinc-300">fitness</span>.
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <Server className="h-4 w-4 text-cyan-400" />
+                  home-pc (Bazzite Linux Media Host)
+                </CardTitle>
+                <Badge variant={status?.probes["home-pc-jellyfin"]?.ok ? "success" : "warning"}>
+                  {status?.probes["home-pc-jellyfin"]?.ok ? "Online" : "Unknown"}
+                </Badge>
+              </div>
+              <CardDescription>
+                Tailscale IP: 100.87.239.103 · LAN: 192.168.0.163 · Podman Quadlets
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-1.5 text-xs text-muted-foreground">
+              <div>
+                Direct HTTPS:{" "}
+                <span className="font-mono text-zinc-200">jellyfin</span>,{" "}
+                <span className="font-mono text-zinc-200">seerr</span>{" "}
+                <span className="font-mono text-zinc-400">(.home.senthil.nz)</span>.
+              </div>
+              <div>
+                Authelia SSO:{" "}
+                <span className="font-mono text-zinc-300">sonarr</span>,{" "}
+                <span className="font-mono text-zinc-300">radarr</span>,{" "}
+                <span className="font-mono text-zinc-300">prowlarr</span>,{" "}
+                <span className="font-mono text-zinc-300">bazarr</span>,{" "}
+                <span className="font-mono text-zinc-300">subgen</span>,{" "}
+                <span className="font-mono text-zinc-300">qbittorrent</span>,{" "}
+                <span className="font-mono text-zinc-300">grafana</span>,{" "}
+                <span className="font-mono text-zinc-300">prometheus</span>.
               </div>
             </CardContent>
           </Card>
