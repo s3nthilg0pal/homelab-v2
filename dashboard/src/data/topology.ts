@@ -532,19 +532,16 @@ export const INITIAL_NODES: HomelabNode[] = [
     position: { x: 26, y: 186 },
     data: {
       title: "Observability",
-      subtitle: "Grafana · Prometheus",
+      subtitle: "Prometheus · Exporters",
       kind: "infra",
       iconKey: "database",
-      probeId: "home-pc-grafana",
-      url: "https://grafana.home.senthil.nz",
+      probeId: "home-pc-prometheus",
+      url: "https://prometheus.home.senthil.nz",
       description:
-        "Prometheus, Grafana, and exporters monitoring `home-pc` media libraries, Synology NAS SNMP, and service uptime behind Authelia SSO.",
+        "Prometheus and exporters monitoring `home-pc` media libraries, Synology NAS SNMP, and service uptime behind Authelia SSO.",
       tags: ["Authelia SSO", "Metrics"],
       flows: ["all", "tailscale"],
-      links: [
-        { label: "Grafana", url: "https://grafana.home.senthil.nz" },
-        { label: "Prometheus", url: "https://prometheus.home.senthil.nz" },
-      ],
+      links: [{ label: "Prometheus", url: "https://prometheus.home.senthil.nz" }],
     },
   },
 ];
@@ -637,7 +634,7 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     data: {
       flows: ["all", "tailscale"],
       color: C.tailscale,
-      labelText: "grafana/prom",
+      labelText: "prometheus",
       secondary: true,
     },
   },

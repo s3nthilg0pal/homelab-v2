@@ -13,7 +13,7 @@ Instructions for coding agents managing services in `homelab-v2`.
 - **Docker Compose stack (`compose.yml`):**
   - Infrastructure (do not auto-update): `caddy`, `authelia` (`auth.home.senthil.nz`), `postgres` (`postgres:17-alpine`), `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`), `docker-socket-proxy` (`tecnativa/docker-socket-proxy:latest`), `wud` (`ghcr.io/getwud/wud:9.10.1`, `wud.home.senthil.nz`)
   - Apps: `gym-api`, `senthilindex-api`, `movie-grabber-api`, `homelab-dashboard` (`dash.home.senthil.nz`)
-- **Proxied `home-pc` (`100.87.239.103`, Bazzite Quadlets):** `jellyfin` and `seerr` (direct HTTPS for native apps), plus `sonarr`, `radarr`, `prowlarr`, `bazarr`, `subgen`, `qbittorrent`, `grafana`, and `prometheus` behind Authelia SSO (`*.home.senthil.nz`).
+- **Proxied `home-pc` (`100.87.239.103`, Bazzite Quadlets):** `jellyfin` and `seerr` (direct HTTPS for native apps), plus `sonarr`, `radarr`, `prowlarr`, `bazarr`, `subgen`, `qbittorrent`, and `prometheus` behind Authelia SSO (`*.home.senthil.nz`).
 - **Public access (optional per app):** Handled externally by the `pi-home` Cloudflare Tunnel running on `pi` (reaches `homelab` over Tailscale).
 - **Legacy IaC (`archive/`):** Read-only historical Terraform/Ansible/mise files from the retired Proxmox setup. Do not modify or use `archive/`.
 

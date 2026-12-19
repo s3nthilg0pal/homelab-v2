@@ -386,7 +386,7 @@ async function collectStatus(force = false): Promise<HomelabStatusResponse> {
     ["movie-grabber-api", "http://movie-grabber-api:3000/health"],
     ["public-gym-tunnel", "https://gym-api.senthil.nz/health"],
     ["home-pc-jellyfin", `http://${HOME_PC_TAILSCALE_IP}:8096/health`],
-    ["home-pc-grafana", `http://${HOME_PC_TAILSCALE_IP}:3000/api/health`],
+    ["home-pc-prometheus", `http://${HOME_PC_TAILSCALE_IP}:9090/-/healthy`],
   ];
 
   const [docker, probeResults, backups, github] = await Promise.all([

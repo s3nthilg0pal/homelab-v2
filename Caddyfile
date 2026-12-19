@@ -100,12 +100,6 @@
 		reverse_proxy {$HOME_PC_TAILSCALE_IP}:8080
 	}
 
-	@grafana host grafana.{$HOMELAB_DOMAIN}
-	handle @grafana {
-		import authelia_auth
-		reverse_proxy {$HOME_PC_TAILSCALE_IP}:3000
-	}
-
 	@prometheus host prometheus.{$HOMELAB_DOMAIN}
 	handle @prometheus {
 		import authelia_auth

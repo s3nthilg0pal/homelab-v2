@@ -116,7 +116,6 @@ export function InventoryView({ status }: InventoryViewProps) {
                 <span className="font-mono text-zinc-300">bazarr</span>,{" "}
                 <span className="font-mono text-zinc-300">subgen</span>,{" "}
                 <span className="font-mono text-zinc-300">qbittorrent</span>,{" "}
-                <span className="font-mono text-zinc-300">grafana</span>,{" "}
                 <span className="font-mono text-zinc-300">prometheus</span>.
               </div>
             </CardContent>
