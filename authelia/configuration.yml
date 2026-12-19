@@ -28,8 +28,10 @@ authentication_backend:
 access_control:
   default_policy: 'deny'
   rules:
-    # Keeps 1-click Bitwarden Passkey login on dash (change to two_factor to require Password + Passkey)
+    # Keeps 1-click Bitwarden Passkey login on dash & wud (change to two_factor to require Password + Passkey)
     - domain: 'dash.home.senthil.nz'
+      policy: 'one_factor'
+    - domain: 'wud.home.senthil.nz'
       policy: 'one_factor'
     # Default 2FA policy for future web UIs (also unlocks the Two-Factor / Passkeys tab in Settings)
     - domain: '*.home.senthil.nz'
@@ -58,3 +60,43 @@ storage:
 notifier:
   filesystem:
     filename: '/data/notification.txt'
+
+identity_providers:
+  oidc:
+    claims_policies:
+      wud_policy:
+        id_token:
+          - 'email'
+          - 'name'
+          - 'preferred_username'
+          - 'groups'
+    jwks:
+      - key_id: 'homelab-oidc-1'
+        algorithm: 'RS256'
+        use: 'sig'
+        key: {{ secret "/data/oidc/jwks_rsa_private.pem" | mindent 10 "|" | msquote }}
+    clients:
+      - client_id: 'wud'
+        client_name: "WUD (What's Up Docker)"
+        client_secret: {{ secret "/data/oidc/wud_client_secret.hash" | msquote }}
+        public: false
+        authorization_policy: 'one_factor'
+        consent_mode: 'implicit'
+        claims_policy: 'wud_policy'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        token_endpoint_auth_method: 'client_secret_basic'
+        redirect_uris:
+          - 'https://wud.home.senthil.nz/auth/oidc/authelia/cb'
+        scopes:
+          - 'openid'
+          - 'profile'
+          - 'email'
+          - 'groups'
+        grant_types:
+          - 'authorization_code'
+          - 'refresh_token'
+        response_types:
+          - 'code'
+        response_modes:
+          - 'query'

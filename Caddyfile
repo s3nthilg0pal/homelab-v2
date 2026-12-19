@@ -41,3 +41,10 @@ dash.{$HOMELAB_DOMAIN} {
 		header_up X-Auth-Proxy-Secret {$DASH_PROXY_SECRET}
 	}
 }
+
+# Tailscale-only + Authelia SSO protected. Never expose wud.* via public Cloudflare tunnels.
+wud.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	import authelia_auth
+	reverse_proxy wud:3000
+}

@@ -125,7 +125,7 @@ export function InventoryView({ status }: InventoryViewProps) {
                           </Badge>
                         </td>
                         <td className="py-2 pr-3 text-zinc-300">
-                          {c.watchtowerEnabled ? "Watchtower (5m)" : "GitOps / Pinned"}
+                          {c.autoUpdateEnabled ? "WUD (5m)" : "GitOps / Pinned"}
                         </td>
                       </tr>
                     ))}

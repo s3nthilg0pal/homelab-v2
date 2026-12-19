@@ -9,7 +9,7 @@ export interface ContainerStatus {
   health: ContainerHealth;
   created: number;
   networks: string[];
-  watchtowerEnabled: boolean;
+  autoUpdateEnabled: boolean;
 }
 
 export interface HostInfo {

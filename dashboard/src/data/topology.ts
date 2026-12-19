@@ -3,7 +3,7 @@ import type { Edge, Node } from "@xyflow/react";
 export type FlowScenarioId =
   | "all"
   | "deploy"
-  | "watchtower"
+  | "wud"
   | "tailscale"
   | "tunnel"
   | "backup";
@@ -41,9 +41,9 @@ export const FLOW_SCENARIOS: FlowScenario[] = [
     accentClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
   },
   {
-    id: "watchtower",
+    id: "wud",
     label: "Auto Image Pull",
-    description: "App CI pushes :main to GHCR -> Watchtower polls every 5m and updates labeled apps",
+    description: "App CI pushes :main to GHCR -> WUD polls every 5m and updates labeled apps",
     accentClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300",
   },
   {
@@ -135,7 +135,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       description:
         "Source of truth for Compose config (`s3nthilg0pal/homelab-v2`) and application builds (`gym-api`, `senthil-api`, `movie-grabber`).",
       tags: ["GitOps", "Source"],
-      flows: ["all", "deploy", "watchtower"],
+      flows: ["all", "deploy", "wud"],
       links: [{ label: "homelab-v2 on GitHub", url: "https://github.com/s3nthilg0pal/homelab-v2" }],
     },
   },
@@ -259,7 +259,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       description:
         "GitHub Container Registry storing built Docker images for `gym-api:main`, `movie-grabber:main`, and `senthil-api`.",
       tags: ["OCI Images", ":main"],
-      flows: ["all", "watchtower"],
+      flows: ["all", "wud"],
     },
   },
 
@@ -279,7 +279,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       description:
         "Primary bare-metal Debian host running the entire Docker Compose stack. Only Caddy binds `${TAILSCALE_IP}:80/443`; all app and DB ports stay private.",
       tags: ["Debian 13", "Docker Compose", "tag:homelab"],
-      flows: ["all", "tailscale", "deploy", "watchtower", "backup", "tunnel"],
+      flows: ["all", "tailscale", "deploy", "wud", "backup", "tunnel"],
     },
   },
   // Sub-col A: Auth, Ingress & Updater
@@ -327,21 +327,24 @@ export const INITIAL_NODES: HomelabNode[] = [
     },
   },
   {
-    id: "watchtower",
+    id: "wud",
     type: "serviceNode",
     parentId: "host-homelab",
     extent: "parent",
     position: { x: 28, y: 710 },
     data: {
-      title: "watchtower",
-      subtitle: "5m Opt-In Image Updater",
+      title: "wud",
+      subtitle: "wud.home.senthil.nz · 5m Updater",
       kind: "infra",
       iconKey: "refresh",
-      containerName: "watchtower",
+      containerName: "wud",
+      url: "https://wud.home.senthil.nz",
+      internalPort: "3000",
       description:
-        "Runs `nickfedor/watchtower:latest` with `WATCHTOWER_LABEL_ENABLE=true`. Polls GHCR every 5 minutes and updates only labeled `:main` app containers.",
-      tags: ["Opt-in", "300s poll"],
-      flows: ["all", "watchtower"],
+        "Runs `ghcr.io/getwud/wud:9.10.1` in strict opt-in mode (`wud.watch=true`) with digest polling every 5 minutes, image pruning, and automatic healthcheck rollback. Web UI protected by Authelia OIDC SSO.",
+      tags: ["Opt-in", "5m cron", "Authelia OIDC"],
+      flows: ["all", "wud", "tailscale"],
+      links: [{ label: "Open WUD UI", url: "https://wud.home.senthil.nz" }],
     },
   },
   // Sub-col B: Applications
@@ -383,8 +386,8 @@ export const INITIAL_NODES: HomelabNode[] = [
       internalPort: "8080",
       description:
         "Go/Gin API tracking gym visits, streaks, goals, and milestones. Reached privately via Caddy and publicly at `https://gym-api.senthil.nz` via `pi-home`.",
-      tags: [":main", "Watchtower", "Public + Private"],
-      flows: ["all", "tailscale", "tunnel", "watchtower", "backup"],
+      tags: [":main", "WUD", "Public + Private"],
+      flows: ["all", "tailscale", "tunnel", "wud", "backup"],
       links: [
         { label: "Private Health", url: "https://gym.home.senthil.nz/health" },
         { label: "Public Tunnel Health", url: "https://gym-api.senthil.nz/health" },
@@ -409,7 +412,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       description:
         ".NET FastEndpoints API storing links in PostgreSQL 17. Currently pinned via `SENTHILINDEX_TAG` SHA until CI publishes `:main`.",
       tags: ["ASP.NET", "Postgres 17"],
-      flows: ["all", "tailscale", "watchtower", "backup"],
+      flows: ["all", "tailscale", "wud", "backup"],
       links: [{ label: "Health Check", url: "https://senthil.home.senthil.nz/healthz" }],
     },
   },
@@ -428,9 +431,9 @@ export const INITIAL_NODES: HomelabNode[] = [
       probeId: "movie-grabber-api",
       url: "https://movies.home.senthil.nz/health",
       internalPort: "3000",
-      description: "Node.js API service auto-updated from `:main` by Watchtower.",
-      tags: [":main", "Watchtower"],
-      flows: ["all", "tailscale", "watchtower"],
+      description: "Node.js API service auto-updated from `:main` by WUD.",
+      tags: [":main", "WUD"],
+      flows: ["all", "tailscale", "wud"],
       links: [{ label: "Health Check", url: "https://movies.home.senthil.nz/health" }],
     },
   },
@@ -478,7 +481,7 @@ const C = {
   tailscale: "#38bdf8",
   tunnel: "#a78bfa",
   deploy: "#f59e0b",
-  watchtower: "#22d3ee",
+  wud: "#22d3ee",
   backup: "#34d399",
 };
 
@@ -597,41 +600,41 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     },
   },
 
-  // Watchtower auto image update flow
+  // WUD auto image update flow
   {
     id: "e-repos-ghcr",
     source: "github-repos",
     target: "ghcr",
     type: "default",
-    data: { flows: ["all", "watchtower"], color: C.watchtower, labelText: "CI :main" },
+    data: { flows: ["all", "wud"], color: C.wud, labelText: "CI :main" },
   },
   {
-    id: "e-ghcr-watchtower",
+    id: "e-ghcr-wud",
     source: "ghcr",
-    target: "watchtower",
+    target: "wud",
     type: "default",
-    data: { flows: ["all", "watchtower"], color: C.watchtower, labelText: "5m poll" },
+    data: { flows: ["all", "wud"], color: C.wud, labelText: "5m poll" },
   },
   {
-    id: "e-watchtower-gym",
-    source: "watchtower",
+    id: "e-wud-gym",
+    source: "wud",
     target: "gym-api",
     type: "default",
     data: {
-      flows: ["all", "watchtower"],
-      color: C.watchtower,
+      flows: ["all", "wud"],
+      color: C.wud,
       labelText: "auto-update",
       secondary: true,
     },
   },
   {
-    id: "e-watchtower-movies",
-    source: "watchtower",
+    id: "e-wud-movies",
+    source: "wud",
     target: "movie-grabber-api",
     type: "default",
     data: {
-      flows: ["all", "watchtower"],
-      color: C.watchtower,
+      flows: ["all", "wud"],
+      color: C.wud,
       labelText: "auto-update",
       secondary: true,
     },

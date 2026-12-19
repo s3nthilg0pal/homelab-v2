@@ -137,9 +137,9 @@ export function InspectorDrawer({
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">Watchtower</span>
+                    <span className="text-muted-foreground">Auto-Update (WUD)</span>
                     <span className="font-mono text-zinc-200">
-                      {container.watchtowerEnabled ? "opt-in enabled" : "manual / CI"}
+                      {container.autoUpdateEnabled ? "opt-in enabled" : "manual / CI"}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">

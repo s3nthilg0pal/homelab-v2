@@ -145,7 +145,7 @@ function computeRuntimeMeta(
       secondaryLabel = probe.ok ? `${probe.latencyMs}ms` : "unreachable";
     } else if (node.id === "pg-backup" && status.backups.length > 0) {
       secondaryLabel = `${status.backups.length} DBs backed up`;
-    } else if (container.watchtowerEnabled) {
+    } else if (container.autoUpdateEnabled) {
       secondaryLabel = "auto-update";
     }
 

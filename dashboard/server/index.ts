@@ -231,7 +231,9 @@ async function fetchDockerSnapshot(): Promise<{
           health: parseHealthFromStatus(status),
           created: c.Created ?? 0,
           networks: Object.keys(c.NetworkSettings?.Networks ?? {}),
-          watchtowerEnabled: c.Labels?.["com.centurylinklabs.watchtower.enable"] === "true",
+          autoUpdateEnabled:
+            c.Labels?.["wud.watch"] === "true" &&
+            c.Labels?.["wud.trigger.docker.local.enabled"] === "true",
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
