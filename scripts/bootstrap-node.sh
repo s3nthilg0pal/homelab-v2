@@ -26,9 +26,21 @@ fi
 
 echo "==> Bootstrapping node: $NODE_HOSTNAME (user: $TARGET_USER)"
 
+report_progress() {
+  local stage="$1"
+  local detail="$2"
+  local ts_ip="${3:-}"
+  if [ -n "${PXE_PROGRESS_URL:-}" ] && command -v curl >/dev/null 2>&1; then
+    local payload
+    payload="$(printf '{"node":"%s","stage":"%s","detail":"%s","tailscaleIp":"%s"}' "$NODE_HOSTNAME" "$stage" "$detail" "$ts_ip")"
+    curl -fsS --max-time 2 -H "Content-Type: application/json" -d "$payload" "$PXE_PROGRESS_URL" >/dev/null 2>&1 || true
+  fi
+}
+
 echo "==> Setting timezone to Pacific/Auckland"
 timedatectl set-timezone Pacific/Auckland
 
+report_progress "packages" "Installing base packages & unattended-upgrades"
 echo "==> Installing base packages"
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
@@ -43,6 +55,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
 echo "==> Enabling unattended-upgrades"
 systemctl enable --now unattended-upgrades
 
+report_progress "docker" "Installing Docker Engine & Compose plugin"
 echo "==> Installing Docker Engine and Compose plugin"
 install -m 0755 -d /etc/apt/keyrings
 if [ ! -f /etc/apt/keyrings/docker.asc ]; then
@@ -68,6 +81,7 @@ if id "$TARGET_USER" >/dev/null 2>&1; then
   usermod -aG sudo,docker "$TARGET_USER"
 fi
 
+report_progress "tailscale" "Installing Tailscale & joining tailnet"
 echo "==> Installing Tailscale"
 if ! command -v tailscale >/dev/null 2>&1; then
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -101,12 +115,14 @@ if [ -z "$TS_IP" ]; then
 fi
 echo "==> Assigned Tailscale IPv4: $TS_IP"
 
+report_progress "firewall" "Locking UFW firewall to Tailscale-only" "$TS_IP"
 echo "==> Configuring UFW firewall (strictly Tailscale-only)"
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow in on tailscale0
 ufw --force enable
 
+report_progress "socket_proxy" "Starting read-only docker-socket-proxy" "$TS_IP"
 echo "==> Deploying read-only docker-socket-proxy bound to ${TS_IP}:2375"
 mkdir -p /srv/homelab/socket-proxy
 cat <<EOF > /srv/homelab/socket-proxy/compose.yml
@@ -157,4 +173,5 @@ fi
 
 docker compose -f /srv/homelab/socket-proxy/compose.yml up -d
 
+report_progress "ready" "Node online & ready (Docker + Tailscale SSH + UFW)" "$TS_IP"
 echo "==> Node $NODE_HOSTNAME bootstrap complete! Tailscale IP: $TS_IP"

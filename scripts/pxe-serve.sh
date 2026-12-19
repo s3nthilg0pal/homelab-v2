@@ -9,12 +9,14 @@ NETBOOT_URL="https://deb.debian.org/debian/dists/trixie/main/installer-amd64/cur
 NETBOOT_TAR="$CACHE_DIR/netboot.tar.gz"
 PRESEED_TEMPLATE="$PXE_DIR/preseed.cfg.template"
 BOOTSTRAP_SRC="$REPO_DIR/scripts/bootstrap-node.sh"
+PXE_SERVER_PY="$PXE_DIR/server.py"
 
 LAN_IFACE=""
 LAN_IP=""
 HTTP_PORT="8088"
 NODES="homelab-2 homelab-3"
 CHECK_ONLY="false"
+CHECK_TMP=""
 ADDED_UFW_PORTS=()
 HTTP_PID=""
 
@@ -75,7 +77,11 @@ cleanup() {
   for rule in "${ADDED_UFW_PORTS[@]}"; do
     ufw delete allow in on "$LAN_IFACE" to any port "${rule%/*}" proto "${rule#*/}" >/dev/null 2>&1 || true
   done
-  rm -rf "$RUNTIME_DIR"
+  if [ "$CHECK_ONLY" = "true" ]; then
+    [ -n "$CHECK_TMP" ] && rm -rf "$CHECK_TMP"
+  else
+    rm -rf "$RUNTIME_DIR"
+  fi
   exit "$rc"
 }
 trap cleanup EXIT INT TERM
@@ -87,7 +93,7 @@ for cmd in dnsmasq python3 curl openssl tar; do
   fi
 done
 
-for required in "$PRESEED_TEMPLATE" "$BOOTSTRAP_SRC"; do
+for required in "$PRESEED_TEMPLATE" "$BOOTSTRAP_SRC" "$PXE_SERVER_PY"; do
   if [ ! -f "$required" ]; then
     echo "ERROR: Missing required file: $required" >&2
     exit 1
@@ -116,6 +122,7 @@ detect_network() {
 write_dnsmasq_conf() {
   local out_conf="$1"
   local tftp_dir="$2"
+  local log_file="$3"
   cat > "$out_conf" <<EOF
 port=0
 interface=${LAN_IFACE}
@@ -129,6 +136,7 @@ dhcp-match=set:bios,option:client-arch,0
 pxe-service=tag:efi-x86_64,X86-64_EFI,"Debian 13 Homelab UEFI",debian-installer/amd64/bootnetx64.efi
 pxe-service=tag:bios,x86PC,"Debian 13 Homelab BIOS",pxelinux.0
 log-dhcp
+log-facility=${log_file}
 EOF
 }
 
@@ -139,9 +147,11 @@ if [ "$CHECK_ONLY" = "true" ]; then
     LAN_IFACE="eth0"
     LAN_IP="127.0.0.1"
   fi
-  mkdir -p "$RUNTIME_DIR/tftp"
-  write_dnsmasq_conf "$RUNTIME_DIR/dnsmasq.conf" "$RUNTIME_DIR/tftp"
-  dnsmasq --test --conf-file="$RUNTIME_DIR/dnsmasq.conf"
+  CHECK_TMP="$(mktemp -d)"
+  mkdir -p "$CHECK_TMP/tftp"
+  python3 -m py_compile "$PXE_SERVER_PY"
+  write_dnsmasq_conf "$CHECK_TMP/dnsmasq.conf" "$CHECK_TMP/tftp" "$CHECK_TMP/dnsmasq.log"
+  dnsmasq --test --conf-file="$CHECK_TMP/dnsmasq.conf"
   if [ -f "$NETBOOT_TAR" ]; then
     tar -tzf "$NETBOOT_TAR" ./debian-installer/amd64/bootnetx64.efi ./debian-installer/amd64/pxelinux.0 ./debian-installer/amd64/linux ./debian-installer/amd64/initrd.gz >/dev/null
     echo "Cached netboot.tar.gz verified."
@@ -220,7 +230,7 @@ PY
 done
 unset PASSWORD_HASH TS_AUTHKEY
 
-# Generate UEFI GRUB config (written to both paths Debian GRUB may check)
+# Generate sleek dark UEFI GRUB config (written to both paths Debian GRUB may check)
 GRUB_CFG="$RUNTIME_DIR/tftp/debian-installer/amd64/grub/grub.cfg"
 GRUB_EFI_CFG="$RUNTIME_DIR/tftp/debian-installer/amd64/grub/x86_64-efi/grub.cfg"
 cat > "$GRUB_CFG" <<'EOF'
@@ -232,7 +242,19 @@ insmod part_msdos
 insmod efi_gop
 insmod efi_uga
 
-menuentry "Boot from local disk (safe default)" {
+if loadfont /debian-installer/amd64/grub/font.pf2 ; then
+  set gfxmode=800x600
+  set gfxpayload=keep
+  insmod gfxterm
+  terminal_output gfxterm
+fi
+
+set color_normal=light-gray/black
+set color_highlight=white/black
+set menu_color_normal=cyan/black
+set menu_color_highlight=black/cyan
+
+menuentry "[SAFE] Boot from local disk (auto in 15s)" {
     exit
 }
 EOF
@@ -240,16 +262,25 @@ EOF
 for node in $NODES; do
   cat >> "$GRUB_CFG" <<EOF
 
-menuentry "Install ${node} (Debian 13 Unattended - WIPES DISK)" {
+menuentry "[WIPE] Install ${node} — Debian 13 + Docker + Tailscale" {
     set background_color=black
-    linux  /debian-installer/amd64/linux auto=true priority=critical hostname=${node} domain=home.senthil.nz url=${HTTP_URL}/preseed-${node}.cfg --- quiet
+    linux  /debian-installer/amd64/linux auto=true priority=critical theme=dark hostname=${node} domain=home.senthil.nz url=${HTTP_URL}/preseed-${node}.cfg --- quiet
     initrd /debian-installer/amd64/initrd.gz
 }
 EOF
 done
+
+cat >> "$GRUB_CFG" <<'EOF'
+
+menuentry "[TOOL] Debian 13 Rescue Mode (Dark Theme)" {
+    set background_color=black
+    linux  /debian-installer/amd64/linux rescue/enable=true theme=dark vga=788 --- quiet
+    initrd /debian-installer/amd64/initrd.gz
+}
+EOF
 cp "$GRUB_CFG" "$GRUB_EFI_CFG"
 
-# Generate Legacy BIOS PXELINUX config (replace symlink before writing)
+# Generate dark-themed Legacy BIOS PXELINUX config (replace symlink before writing)
 PXE_DEFAULT="$RUNTIME_DIR/tftp/debian-installer/amd64/pxelinux.cfg/default"
 rm -f "$PXE_DEFAULT"
 cat > "$PXE_DEFAULT" <<'EOF'
@@ -259,11 +290,22 @@ PROMPT 0
 TIMEOUT 150
 UI debian-installer/amd64/boot-screens/vesamenu.c32
 
-MENU TITLE Homelab PXE Provisioning (Debian 13)
+MENU TITLE Homelab PXE Provisioner — Debian 13 (trixie)
+MENU COLOR screen       37;40      #80cccccc #00000000 std
+MENU COLOR border       36;40      #6022d3ee #00000000 std
+MENU COLOR title        1;36;40    #ff22d3ee #00000000 std
+MENU COLOR sel          7;36;40    #ff09090b #ff22d3ee none
+MENU COLOR unsel        37;40      #ffd4d4d8 #00000000 std
+MENU COLOR help         36;40      #ffa1a1aa #00000000 none
+MENU COLOR timeout_msg  37;40      #ffa1a1aa #00000000 none
+MENU COLOR timeout      1;33;40    #fff59e0b #00000000 none
 
 LABEL local
-  MENU LABEL Boot from local disk (safe default)
+  MENU LABEL [SAFE] Boot from local disk
   MENU DEFAULT
+  TEXT HELP
+    Boot the existing OS installed on the internal drive (default after 15s).
+  ENDTEXT
   LOCALBOOT 0
 EOF
 
@@ -271,13 +313,29 @@ for node in $NODES; do
   cat >> "$PXE_DEFAULT" <<EOF
 
 LABEL ${node}
-  MENU LABEL Install ${node} (Debian 13 Unattended - WIPES DISK)
+  MENU LABEL [WIPE] Install ${node} — Debian 13 + Docker + Tailscale
+  TEXT HELP
+    Unattended Debian 13 install for ${node}. Wipes primary disk & joins Tailscale.
+  ENDTEXT
   KERNEL debian-installer/amd64/linux
-  APPEND initrd=debian-installer/amd64/initrd.gz auto=true priority=critical hostname=${node} domain=home.senthil.nz url=${HTTP_URL}/preseed-${node}.cfg --- quiet
+  APPEND initrd=debian-installer/amd64/initrd.gz auto=true priority=critical theme=dark hostname=${node} domain=home.senthil.nz url=${HTTP_URL}/preseed-${node}.cfg --- quiet
 EOF
 done
 
-write_dnsmasq_conf "$RUNTIME_DIR/dnsmasq.conf" "$RUNTIME_DIR/tftp"
+cat >> "$PXE_DEFAULT" <<'EOF'
+
+LABEL rescue
+  MENU LABEL [TOOL] Debian 13 Rescue Mode
+  TEXT HELP
+    Boot into Debian 13 Rescue Mode shell without modifying disks.
+  ENDTEXT
+  KERNEL debian-installer/amd64/linux
+  APPEND initrd=debian-installer/amd64/initrd.gz rescue/enable=true theme=dark vga=788 --- quiet
+EOF
+
+DNSMASQ_LOG="$RUNTIME_DIR/dnsmasq.log"
+: > "$DNSMASQ_LOG"
+write_dnsmasq_conf "$RUNTIME_DIR/dnsmasq.conf" "$RUNTIME_DIR/tftp" "$DNSMASQ_LOG"
 dnsmasq --test --conf-file="$RUNTIME_DIR/dnsmasq.conf"
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
@@ -289,15 +347,27 @@ if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: a
   done
 fi
 
-echo "==> Starting HTTP preseed server at $HTTP_URL"
-python3 -m http.server "$HTTP_PORT" --bind "$LAN_IP" --directory "$RUNTIME_DIR/http" >/dev/null 2>&1 &
+echo "==> Starting PXE HTTP & Live Installer UI server..."
+python3 "$PXE_SERVER_PY" \
+  --bind 0.0.0.0 \
+  --port "$HTTP_PORT" \
+  --dir "$RUNTIME_DIR/http" \
+  --iface "$LAN_IFACE" \
+  --lan-ip "$LAN_IP" \
+  --nodes "$NODES" \
+  --dnsmasq-log "$DNSMASQ_LOG" &
 HTTP_PID=$!
 
 echo ""
-echo "PXE server is LIVE on $LAN_IFACE ($LAN_IP)!"
-echo "1. Plug Ethernet into the target bare-metal PC (PXE enabled, Secure Boot OFF)."
-echo "2. Press F12 -> Network Boot -> select 'Install homelab-2' (or 'homelab-3')."
-echo "3. Press Ctrl+C here once both machines finish installing and appear in Tailscale."
+echo "=================================================================="
+echo "  PXE server is LIVE on $LAN_IFACE ($LAN_IP)"
+echo "  Live Installer UI:  http://localhost:${HTTP_PORT}"
+echo "                      ${HTTP_URL}"
+echo "=================================================================="
+echo "1. Plug Ethernet into target bare-metal PC (PXE enabled, Secure Boot OFF)."
+echo "2. Press F12 -> Network Boot -> select '[WIPE] Install homelab-2' (or 'homelab-3')."
+echo "3. Open http://localhost:${HTTP_PORT} in your browser to watch live progress."
+echo "4. Press Ctrl+C here once both machines show READY in the UI."
 echo ""
 
 dnsmasq --no-daemon --conf-file="$RUNTIME_DIR/dnsmasq.conf"

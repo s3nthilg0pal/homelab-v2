@@ -22,12 +22,14 @@ You'll be prompted (without echoing) for:
 1. Local password for user `senthil` on the new machines.
 2. The `tskey-auth-...` key.
 
+Once running, open **`http://localhost:8088`** in your browser for the live dark-mode provisioning UI (5-step progress bars for `homelab-2` & `homelab-3`, Tailscale IPs, one-click SSH copy, and live PXE feed).
+
 ## Step 3 — Network-boot the 2 bare-metal machines
 On each target machine (`homelab-2`, then `homelab-3`):
 1. Ensure **Ethernet is plugged in**, **Network/PXE Boot is enabled** in BIOS, and **Secure Boot is OFF** (Debian's raw netboot GRUB/kernel may fail Secure Boot checks if Microsoft-only keys are enforced).
 2. Power on and press the boot menu key (usually **F12** or **F9** on HP).
 3. Select **Network / IPv4 PXE Boot**.
-4. In the PXE menu, choose **`Install homelab-2 (Debian 13 Unattended - WIPES DISK)`** on the first box and **`Install homelab-3 ...`** on the second. *(Defaulting to `Boot from local disk` after 15s prevents accidental re-wiping on reboot.)*
+4. In the dark-themed PXE boot menu, choose **`[WIPE] Install homelab-2 — Debian 13 + Docker + Tailscale`** on the first box and **`[WIPE] Install homelab-3 ...`** on the second (the Debian installer also runs in dark mode; defaulting to `[SAFE] Boot from local disk` after 15s prevents accidental re-wiping on reboot).
 
 ## Step 4 — Verify & stop the PXE server
 After ~5–8 minutes (OS install + reboot + first-boot Docker/Tailscale bootstrap):

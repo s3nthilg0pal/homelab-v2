@@ -93,6 +93,7 @@ d-i preseed/late_command string \
     'Type=oneshot' \
     'Environment=NODE_HOSTNAME=__NODE_HOSTNAME__' \
     'Environment=TARGET_USER=senthil' \
+    'Environment=PXE_PROGRESS_URL=__HTTP_URL__/api/progress' \
     'ExecStart=/bin/bash -c "/usr/local/sbin/homelab-bootstrap-node.sh >/var/log/homelab-firstboot.log 2>&1"' \
     'ExecStartPost=/bin/systemctl disable homelab-firstboot.service' \
     'RemainAfterExit=yes' \
