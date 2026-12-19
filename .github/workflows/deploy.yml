@@ -50,6 +50,6 @@ jobs:
             git pull --ff-only
             docker compose config --quiet
             docker compose up -d --build --remove-orphans
-            docker compose up -d --force-recreate --no-deps caddy
+            docker compose up -d --force-recreate --no-deps caddy authelia
             docker compose ps
           '

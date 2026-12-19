@@ -15,6 +15,10 @@ totp:
 
 webauthn:
   display_name: 'Homelab (home.senthil.nz)'
+  enable_passkey_login: true
+  selection_criteria:
+    discoverability: 'preferred'
+    user_verification: 'preferred'
 
 authentication_backend:
   file:
