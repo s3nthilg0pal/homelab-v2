@@ -341,7 +341,7 @@ export const INITIAL_NODES: HomelabNode[] = [
       url: "https://wud.home.senthil.nz",
       internalPort: "3000",
       description:
-        "Runs `ghcr.io/getwud/wud:9.10.1` in strict opt-in mode (`wud.watch=true`) with digest polling every 5 minutes, image pruning, and automatic healthcheck rollback. Web UI protected by Authelia OIDC SSO.",
+        "Runs `ghcr.io/getwud/wud:9.10.1` in strict opt-in mode (`wud.watch=true`): auto-updates `homelab` `:main` apps every 5m with healthcheck rollback, and monitors `home-pc` media stack (`homepc` watcher over read-only Podman socket proxy) alongside Podman `podman-auto-update.timer`. Web UI protected by Authelia OIDC SSO.",
       tags: ["Opt-in", "5m cron", "Authelia OIDC"],
       flows: ["all", "wud", "tailscale"],
       links: [{ label: "Open WUD UI", url: "https://wud.home.senthil.nz" }],
