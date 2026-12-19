@@ -1,0 +1,98 @@
+#### Unattended Debian 13 (trixie) Preseed Template for homelab nodes
+
+# Localization & keyboard
+d-i debian-installer/locale string en_NZ.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+
+# Network (use auto Ethernet; set hostname from kernel/preseed)
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string __NODE_HOSTNAME__
+d-i netcfg/hostname string __NODE_HOSTNAME__
+d-i netcfg/get_domain string home.senthil.nz
+d-i netcfg/wireless_wep string
+d-i hw-detect/load_firmware boolean true
+
+# Debian mirror
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+
+# Clock & timezone
+d-i clock-setup/utc boolean true
+d-i time/zone string Pacific/Auckland
+d-i clock-setup/ntp boolean true
+
+# Automatic internal disk selection & partitioning (WIPES TARGET DISK)
+d-i partman/early_command string \
+  DISK=$(list-devices disk | grep -vE 'loop|sr|fd' | head -n 1); \
+  if [ -n "$DISK" ]; then \
+    debconf-set partman-auto/disk "$DISK"; \
+    debconf-set grub-installer/bootdev "$DISK"; \
+  fi
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i partman-efi/non_efi_system boolean true
+
+# User & sudo setup (root login disabled)
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string Senthil
+d-i passwd/username string senthil
+d-i passwd/user-password-crypted password __PASSWORD_HASH__
+d-i user-setup/allow-password-weak boolean true
+d-i user-setup/encrypt-home boolean false
+
+# Packages (minimal server + SSH)
+d-i apt-setup/non-free-firmware boolean true
+d-i apt-setup/contrib boolean true
+tasksel tasksel/first multiselect standard, ssh-server
+d-i pkgsel/include string openssh-server curl ca-certificates sudo git ufw unattended-upgrades gnupg
+d-i pkgsel/upgrade select full-upgrade
+popularity-contest popularity-contest/participate boolean false
+
+# Bootloader (GRUB on selected primary disk)
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean true
+
+# Post-install: SSH pubkey fallback + node bootstrap script + first-boot systemd unit
+d-i preseed/late_command string \
+  in-target usermod -aG sudo senthil; \
+  mkdir -p /target/home/senthil/.ssh && chmod 700 /target/home/senthil/.ssh; \
+  (in-target curl -fsSL https://github.com/s3nthilg0pal.keys -o /home/senthil/.ssh/authorized_keys || true); \
+  if [ -f /target/home/senthil/.ssh/authorized_keys ]; then chmod 600 /target/home/senthil/.ssh/authorized_keys; fi; \
+  in-target chown -R senthil:senthil /home/senthil/.ssh; \
+  wget -qO /target/usr/local/sbin/homelab-bootstrap-node.sh __HTTP_URL__/bootstrap-node.sh; \
+  chmod 700 /target/usr/local/sbin/homelab-bootstrap-node.sh; \
+  printf '%s\n' '__TS_AUTHKEY__' > /target/root/.tailscale-authkey; \
+  chmod 600 /target/root/.tailscale-authkey; \
+  printf '%s\n' \
+    '[Unit]' \
+    'Description=Unattended Homelab Node First-Boot Provisioning' \
+    'After=network-online.target' \
+    'Wants=network-online.target' \
+    'ConditionPathExists=/usr/local/sbin/homelab-bootstrap-node.sh' \
+    '' \
+    '[Service]' \
+    'Type=oneshot' \
+    'Environment=NODE_HOSTNAME=__NODE_HOSTNAME__' \
+    'Environment=TARGET_USER=senthil' \
+    'ExecStart=/bin/bash -c "/usr/local/sbin/homelab-bootstrap-node.sh >/var/log/homelab-firstboot.log 2>&1"' \
+    'ExecStartPost=/bin/systemctl disable homelab-firstboot.service' \
+    'RemainAfterExit=yes' \
+    '' \
+    '[Install]' \
+    'WantedBy=multi-user.target' \
+    > /target/etc/systemd/system/homelab-firstboot.service; \
+  mkdir -p /target/etc/systemd/system/multi-user.target.wants; \
+  ln -sf /etc/systemd/system/homelab-firstboot.service /target/etc/systemd/system/multi-user.target.wants/homelab-firstboot.service
+
+# Auto-reboot cleanly once installation finishes
+d-i finish-install/reboot_in_progress note

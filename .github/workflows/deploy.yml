@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate shell scripts
-        run: bash -n scripts/bootstrap.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata scripts/set-authelia-password.sh
+        run: bash -n scripts/bootstrap.sh scripts/bootstrap-node.sh scripts/pxe-serve.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata scripts/set-authelia-password.sh
 
       - name: Validate Compose config
         run: docker compose --env-file .env.example config --quiet

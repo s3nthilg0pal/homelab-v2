@@ -20,3 +20,7 @@ terraform.tfvars
 dashboard/node_modules/
 dashboard/dist/
 dashboard/dist-server/
+
+# PXE netboot cache and ephemeral runtime secrets (preseed auth keys / hashes)
+/pxe/.cache/
+/pxe/.runtime/
