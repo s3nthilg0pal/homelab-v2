@@ -13,7 +13,6 @@ AUTHKEY_FILE="/root/.tailscale-authkey"
 if [ -z "${TS_AUTHKEY:-}" ] && [ -s "$AUTHKEY_FILE" ]; then
   TS_AUTHKEY="$(tr -d '\r\n' < "$AUTHKEY_FILE")"
 fi
-rm -f "$AUTHKEY_FILE"
 
 if [ -z "${TS_AUTHKEY:-}" ]; then
   echo "ERROR: TS_AUTHKEY not provided via environment or $AUTHKEY_FILE" >&2
@@ -39,6 +38,15 @@ report_progress() {
 
 echo "==> Setting timezone to Pacific/Auckland"
 timedatectl set-timezone Pacific/Auckland
+
+echo "==> Waiting for network and DNS resolution"
+for i in $(seq 1 30); do
+  if getent hosts download.docker.com >/dev/null 2>&1 || curl -fsSI --max-time 3 https://download.docker.com >/dev/null 2>&1; then
+    break
+  fi
+  echo "Waiting for network/DNS ($i/30)..."
+  sleep 2
+done
 
 report_progress "packages" "Installing base packages & unattended-upgrades"
 echo "==> Installing base packages"
@@ -107,6 +115,7 @@ systemctl enable --now docker
 echo "==> Joining Tailscale unattended as $NODE_HOSTNAME (tag:homelab)"
 tailscale up --ssh --authkey="$TS_AUTHKEY" --hostname="$NODE_HOSTNAME" --advertise-tags=tag:homelab
 unset TS_AUTHKEY
+rm -f "$AUTHKEY_FILE"
 
 TS_IP="$(tailscale ip -4 | head -n 1 || true)"
 if [ -z "$TS_IP" ]; then

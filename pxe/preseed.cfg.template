@@ -14,7 +14,7 @@ d-i hw-detect/load_firmware boolean true
 
 # Debian mirror
 d-i mirror/country string manual
-d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/hostname string ftp.nz.debian.org
 d-i mirror/http/directory string /debian
 d-i mirror/http/proxy string
 
@@ -88,10 +88,13 @@ d-i preseed/late_command string \
     'Description=Unattended Homelab Node First-Boot Provisioning' \
     'After=network-online.target' \
     'Wants=network-online.target' \
+    'StartLimitBurst=3' \
     'ConditionPathExists=/usr/local/sbin/homelab-bootstrap-node.sh' \
     '' \
     '[Service]' \
     'Type=oneshot' \
+    'Restart=on-failure' \
+    'RestartSec=15' \
     'Environment=NODE_HOSTNAME=__NODE_HOSTNAME__' \
     'Environment=TARGET_USER=senthil' \
     'Environment=PXE_PROGRESS_URL=__HTTP_URL__/api/progress' \
