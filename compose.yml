@@ -10,6 +10,7 @@ services:
     environment:
       HOMELAB_DOMAIN: ${HOMELAB_DOMAIN:?Set HOMELAB_DOMAIN in .env}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env}
+      DASH_PROXY_SECRET: ${DASH_PROXY_SECRET:?Set DASH_PROXY_SECRET in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy/data:/data
@@ -186,12 +187,30 @@ services:
     networks:
       - docker-proxy
 
+  authelia:
+    image: authelia/authelia:4.39
+    container_name: authelia
+    restart: unless-stopped
+    environment:
+      TZ: Pacific/Auckland
+      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET:?Set AUTHELIA_SESSION_SECRET in .env}
+      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY:?Set AUTHELIA_STORAGE_ENCRYPTION_KEY in .env}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET:?Set AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET in .env}
+    volumes:
+      - ./authelia/configuration.yml:/config/configuration.yml:ro
+      - ./data/authelia:/data
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
   homelab-dashboard:
     build: ./dashboard
     container_name: homelab-dashboard
     restart: unless-stopped
     depends_on:
       - docker-socket-proxy
+      - authelia
     environment:
       NODE_ENV: production
       PORT: "3001"
@@ -200,7 +219,9 @@ services:
       GITHUB_REPO: s3nthilg0pal/homelab-v2
       DOCKER_PROXY_URL: http://docker-socket-proxy:2375
       BACKUP_META_FILE: /data/backup-meta/latest.json
+      DASH_AUTH_MODE: ${DASH_AUTH_MODE:-forward_auth}
       DASH_AUTH_USER: ${DASH_AUTH_USER:-senthil}
+      DASH_PROXY_SECRET: ${DASH_PROXY_SECRET:?Set DASH_PROXY_SECRET in .env}
       DASH_AUTH_HASH: ${DASH_AUTH_HASH:-}
     volumes:
       - ./data/backup-meta:/data/backup-meta:ro

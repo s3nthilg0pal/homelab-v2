@@ -21,8 +21,10 @@ const TAILSCALE_IP = process.env.TAILSCALE_IP || "100.97.187.56";
 const GITHUB_REPO = process.env.GITHUB_REPO || "s3nthilg0pal/homelab-v2";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const DASH_AUTH_MODE = (process.env.DASH_AUTH_MODE || "forward_auth").trim().toLowerCase();
 const DASH_AUTH_USER = process.env.DASH_AUTH_USER || "senthil";
 const DASH_AUTH_HASH = (process.env.DASH_AUTH_HASH || "").trim();
+const DASH_PROXY_SECRET = (process.env.DASH_PROXY_SECRET || "").trim();
 const HASH_PATTERN = /^([0-9a-f]{32}):([0-9a-f]{128})$/;
 
 const STATUS_CACHE_TTL_MS = 15_000;
@@ -144,6 +146,34 @@ function verifyBasicAuth(req: http.IncomingMessage): AuthCheckResult {
   }
 
   return crypto.timingSafeEqual(derivedBuf, expectedBuf) ? "ok" : "unauthorized";
+}
+
+function verifyForwardAuth(req: http.IncomingMessage): AuthCheckResult {
+  if (DASH_PROXY_SECRET.length < 32) {
+    return IS_PRODUCTION ? "unconfigured" : "ok";
+  }
+
+  const proxySecret = req.headers["x-auth-proxy-secret"];
+  const remoteUser = req.headers["remote-user"];
+  if (typeof proxySecret !== "string" || typeof remoteUser !== "string") {
+    return "unauthorized";
+  }
+
+  if (
+    !timingSafeEqualUtf8(proxySecret, DASH_PROXY_SECRET) ||
+    !timingSafeEqualUtf8(remoteUser, DASH_AUTH_USER)
+  ) {
+    return "unauthorized";
+  }
+
+  return "ok";
+}
+
+function verifyAuth(req: http.IncomingMessage): AuthCheckResult {
+  if (DASH_AUTH_MODE === "basic") {
+    return verifyBasicAuth(req);
+  }
+  return verifyForwardAuth(req);
 }
 
 async function dockerProxyGet<T>(apiPath: string): Promise<T> {
@@ -453,10 +483,16 @@ async function serveStatic(reqPath: string, res: http.ServerResponse): Promise<v
   }
 }
 
-if (!IS_PRODUCTION && !HASH_PATTERN.test(DASH_AUTH_HASH)) {
-  console.warn(
-    "WARN: DASH_AUTH_HASH is not set; running local non-production preview without authentication.",
-  );
+if (!IS_PRODUCTION) {
+  if (DASH_AUTH_MODE === "basic" && !HASH_PATTERN.test(DASH_AUTH_HASH)) {
+    console.warn(
+      "WARN: DASH_AUTH_HASH is not set; running local non-production preview without authentication.",
+    );
+  } else if (DASH_AUTH_MODE !== "basic" && DASH_PROXY_SECRET.length < 32) {
+    console.warn(
+      "WARN: DASH_PROXY_SECRET is not set; running local non-production preview without forward_auth check.",
+    );
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -467,10 +503,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const authResult = verifyBasicAuth(req);
+  const authResult = verifyAuth(req);
   if (authResult === "unconfigured") {
     sendJson(res, 503, {
-      error: "Dashboard authentication is not configured. Set DASH_AUTH_HASH in .env.",
+      error:
+        DASH_AUTH_MODE === "basic"
+          ? "Dashboard authentication is not configured. Set DASH_AUTH_HASH in .env."
+          : "Dashboard proxy authentication is not configured. Set DASH_PROXY_SECRET in .env.",
     });
     return;
   }
@@ -479,7 +518,9 @@ const server = http.createServer(async (req, res) => {
       res,
       401,
       { error: "Authentication required" },
-      { "WWW-Authenticate": 'Basic realm="Homelab Dashboard", charset="UTF-8"' },
+      DASH_AUTH_MODE === "basic"
+        ? { "WWW-Authenticate": 'Basic realm="Homelab Dashboard", charset="UTF-8"' }
+        : {},
     );
     return;
   }

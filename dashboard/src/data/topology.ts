@@ -282,7 +282,31 @@ export const INITIAL_NODES: HomelabNode[] = [
       flows: ["all", "tailscale", "deploy", "watchtower", "backup", "tunnel"],
     },
   },
-  // Sub-col A: Ingress & Updater
+  // Sub-col A: Auth, Ingress & Updater
+  {
+    id: "authelia",
+    type: "serviceNode",
+    parentId: "host-homelab",
+    extent: "parent",
+    position: { x: 28, y: 72 },
+    data: {
+      title: "authelia",
+      subtitle: "auth.home.senthil.nz · SSO",
+      kind: "proxy",
+      iconKey: "shield",
+      containerName: "authelia",
+      url: "https://auth.home.senthil.nz",
+      internalPort: "9091",
+      description:
+        "Authelia v4.39 SSO & 2FA/Passkey portal wired into Caddy `forward_auth`. Protects `dash.home.senthil.nz` and any future Tailscale web UIs.",
+      tags: ["SSO", "2FA / Passkeys", "forward_auth"],
+      flows: ["all", "tailscale", "deploy"],
+      links: [
+        { label: "Authelia Portal", url: "https://auth.home.senthil.nz" },
+        { label: "2FA & Passkey Settings", url: "https://auth.home.senthil.nz/settings/security" },
+      ],
+    },
+  },
   {
     id: "caddy",
     type: "serviceNode",
@@ -336,8 +360,8 @@ export const INITIAL_NODES: HomelabNode[] = [
       url: "https://dash.home.senthil.nz",
       internalPort: "3001",
       description:
-        "This live topology dashboard built with React Flow, TypeScript, Tailwind CSS, and shadcn/ui. Protected by HTTP Basic Auth, runs as non-root `node`, queries read-only `docker-socket-proxy`, and reads backup metadata JSON only.",
-      tags: ["React Flow", "Basic Auth", "Read-Only Proxy"],
+        "This live topology dashboard built with React Flow, TypeScript, Tailwind CSS, and shadcn/ui. Protected by Authelia SSO (`forward_auth`) + proxy secret, runs as non-root `node`, queries read-only `docker-socket-proxy`, and reads backup metadata JSON only.",
+      tags: ["React Flow", "Authelia SSO", "Read-Only Proxy"],
       flows: ["all", "tailscale", "deploy"],
       links: [{ label: "Open Dashboard", url: "https://dash.home.senthil.nz" }],
     },
@@ -480,6 +504,15 @@ export const INITIAL_EDGES: HomelabEdge[] = [
     target: "caddy",
     type: "default",
     data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "DNS-01 ACME" },
+  },
+  {
+    id: "e-caddy-authelia",
+    source: "caddy",
+    sourceHandle: "top-source",
+    target: "authelia",
+    targetHandle: "bottom-target",
+    type: "default",
+    data: { flows: ["all", "tailscale"], color: C.tailscale, labelText: "forward_auth" },
   },
   {
     id: "e-caddy-dash",

@@ -1,0 +1,54 @@
+theme: dark
+
+server:
+  address: 'tcp://:9091/'
+  endpoints:
+    authz:
+      forward-auth:
+        implementation: 'ForwardAuth'
+
+log:
+  level: 'info'
+
+totp:
+  issuer: 'home.senthil.nz'
+
+webauthn:
+  display_name: 'Homelab (home.senthil.nz)'
+
+authentication_backend:
+  file:
+    path: '/data/users_database.yml'
+    watch: true
+
+access_control:
+  default_policy: 'deny'
+  rules:
+    # Start with one_factor so first login works smoothly; switch to two_factor
+    # after enrolling a Passkey or TOTP app at https://auth.home.senthil.nz/settings/security.
+    - domain: 'dash.home.senthil.nz'
+      policy: 'one_factor'
+
+session:
+  cookies:
+    - domain: 'home.senthil.nz'
+      authelia_url: 'https://auth.home.senthil.nz'
+      default_redirection_url: 'https://dash.home.senthil.nz'
+      name: 'authelia_session'
+      same_site: 'lax'
+      inactivity: '15m'
+      expiration: '12h'
+      remember_me: '1M'
+
+regulation:
+  max_retries: 5
+  find_time: '2m'
+  ban_time: '15m'
+
+storage:
+  local:
+    path: '/data/db.sqlite3'
+
+notifier:
+  filesystem:
+    filename: '/data/notification.txt'

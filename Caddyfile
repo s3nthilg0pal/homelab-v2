@@ -5,6 +5,19 @@
 	}
 }
 
+(authelia_auth) {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+	}
+}
+
+# Tailscale-only Authelia SSO portal. Never expose auth.* via public Cloudflare tunnels.
+auth.{$HOMELAB_DOMAIN} {
+	import cloudflare_tls
+	reverse_proxy authelia:9091
+}
+
 gym.{$HOMELAB_DOMAIN} {
 	import cloudflare_tls
 	reverse_proxy gym-api:8080
@@ -20,8 +33,11 @@ movies.{$HOMELAB_DOMAIN} {
 	reverse_proxy movie-grabber-api:3000
 }
 
-# Tailscale-only + HTTP Basic Auth protected. Never expose dash.* via public Cloudflare tunnels.
+# Tailscale-only + Authelia SSO protected. Never expose dash.* via public Cloudflare tunnels.
 dash.{$HOMELAB_DOMAIN} {
 	import cloudflare_tls
-	reverse_proxy homelab-dashboard:3001
+	import authelia_auth
+	reverse_proxy homelab-dashboard:3001 {
+		header_up X-Auth-Proxy-Secret {$DASH_PROXY_SECRET}
+	}
 }

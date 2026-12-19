@@ -11,7 +11,7 @@ Instructions for coding agents managing services in `homelab-v2`.
   - **Repo path on server:** `/srv/homelab`
 - **DNS & TLS:** Wildcard `*.home.senthil.nz` → `100.97.187.56` in Cloudflare DNS (DNS-only). `caddy` terminates HTTPS privately on `${TAILSCALE_IP}` using Cloudflare DNS-01 (`Caddyfile`).
 - **Docker Compose stack (`compose.yml`):**
-  - Infrastructure (do not auto-update): `caddy`, `postgres` (`postgres:17-alpine`), `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`), `docker-socket-proxy` (`tecnativa/docker-socket-proxy:latest`), `watchtower` (`nickfedor/watchtower:latest`)
+  - Infrastructure (do not auto-update): `caddy`, `authelia` (`auth.home.senthil.nz`), `postgres` (`postgres:17-alpine`), `pg-backup` (`prodrigestivill/postgres-backup-local:17-alpine`), `docker-socket-proxy` (`tecnativa/docker-socket-proxy:latest`), `watchtower` (`nickfedor/watchtower:latest`)
   - Apps: `gym-api`, `senthilindex-api`, `movie-grabber-api`, `homelab-dashboard` (`dash.home.senthil.nz`)
 - **Public access (optional per app):** Handled externally by the `pi-home` Cloudflare Tunnel running on `pi` (reaches `homelab` over Tailscale).
 - **Legacy IaC (`archive/`):** Read-only historical Terraform/Ansible/mise files from the retired Proxmox setup. Do not modify or use `archive/`.
@@ -22,10 +22,10 @@ Instructions for coding agents managing services in `homelab-v2`.
 
 1. **Never commit or print secrets:** Never commit `.env`, `data/`, `*.dump`, `*.sql`, or `*.sql.gz`. Never echo, log, or print real tokens, passwords, or `.env` values to terminal output or user replies.
 2. **Never expose app or DB host ports:** App containers and `postgres` must not declare `ports:`. Only `caddy` binds `${TAILSCALE_IP}:80` and `${TAILSCALE_IP}:443` so all services stay isolated from the LAN.
-3. **Opt-in Watchtower only:** Never add `com.centurylinklabs.watchtower.enable=true` to `postgres`, `pg-backup`, `caddy`, `docker-socket-proxy`, `homelab-dashboard`, or `watchtower`. Only add it to app containers using mutable tags like `:main`.
+3. **Opt-in Watchtower only:** Never add `com.centurylinklabs.watchtower.enable=true` to `postgres`, `pg-backup`, `caddy`, `authelia`, `docker-socket-proxy`, `homelab-dashboard`, or `watchtower`. Only add it to app containers using mutable tags like `:main`.
 4. **URL-safe DB passwords:** Whenever a database password is interpolated into a connection URL (such as `DATABASE_URL`), generate strictly alphanumeric passwords (`A-Za-z0-9`) to avoid URL-encoding issues (`@ : / ? # %`).
 5. **Least-privilege Docker & backup access:** Never mount `/var/run/docker.sock` or `./data/backups` directly into web/dashboard apps. Use the restricted read-only `docker-socket-proxy` (`POST=0`) on an `internal: true` network and expose only non-sensitive metadata (`./data/backup-meta/latest.json`).
-6. **Dashboard access control:** Keep `homelab-dashboard` (`dash.home.senthil.nz`) behind authentication (`DASH_AUTH_HASH`) and strictly Tailscale-only — never route it through public Cloudflare tunnels (`pi-home`).
+6. **Dashboard & SSO access control:** Keep `authelia` (`auth.home.senthil.nz`) and `homelab-dashboard` (`dash.home.senthil.nz`) behind authentication (`forward_auth` + `DASH_PROXY_SECRET`) and strictly Tailscale-only — never route them through public Cloudflare tunnels (`pi-home`). Protect any new browser web UIs in `Caddyfile` with `import authelia_auth` and add a rule in `authelia/configuration.yml`.
 7. **Validate before applying:**
    - Local YAML check: `python3 -c "import yaml; yaml.safe_load(open('compose.yml'))"`
    - If `scripts/**` changed: `bash -n scripts/bootstrap.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata`

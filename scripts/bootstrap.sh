@@ -87,6 +87,7 @@ mkdir -p \
   "$REPO_DIR/data/postgres" \
   "$REPO_DIR/data/backups" \
   "$REPO_DIR/data/backup-meta" \
+  "$REPO_DIR/data/authelia" \
   "$REPO_DIR/data/caddy/data" \
   "$REPO_DIR/data/caddy/config"
 
