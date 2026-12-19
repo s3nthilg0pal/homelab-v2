@@ -306,7 +306,7 @@ LABEL local
   TEXT HELP
     Boot the existing OS installed on the internal drive (default after 15s).
   ENDTEXT
-  LOCALBOOT 0
+  LOCALBOOT -1
 EOF
 
 for node in $NODES; do

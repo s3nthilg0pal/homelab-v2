@@ -67,9 +67,10 @@ d-i pkgsel/include string openssh-server curl ca-certificates sudo git ufw unatt
 d-i pkgsel/upgrade select full-upgrade
 popularity-contest popularity-contest/participate boolean false
 
-# Bootloader (GRUB on selected primary disk)
+# Bootloader (GRUB on selected primary disk + HP UEFI fallback path)
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/with_other_os boolean true
+d-i grub-installer/force-efi-extra-removable boolean true
 
 # Post-install: SSH pubkey fallback + node bootstrap script + first-boot systemd unit
 d-i preseed/late_command string \
