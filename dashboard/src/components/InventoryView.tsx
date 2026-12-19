@@ -91,7 +91,7 @@ export function InventoryView({ status }: InventoryViewProps) {
           <CardHeader>
             <CardTitle>Docker Containers on homelab</CardTitle>
             <CardDescription>
-              Live state queried read-only from `/var/run/docker.sock`
+              Live state queried read-only via docker-socket-proxy
             </CardDescription>
           </CardHeader>
           <CardContent>

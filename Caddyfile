@@ -20,6 +20,7 @@ movies.{$HOMELAB_DOMAIN} {
 	reverse_proxy movie-grabber-api:3000
 }
 
+# Tailscale-only + HTTP Basic Auth protected. Never expose dash.* via public Cloudflare tunnels.
 dash.{$HOMELAB_DOMAIN} {
 	import cloudflare_tls
 	reverse_proxy homelab-dashboard:3001

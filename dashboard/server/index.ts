@@ -1,4 +1,4 @@
-import fs from "node:fs";
+import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
@@ -14,11 +14,16 @@ import type {
 } from "../src/types/status.js";
 
 const PORT = Number(process.env.PORT || 3001);
-const DOCKER_SOCKET = process.env.DOCKER_SOCKET || "/var/run/docker.sock";
-const BACKUPS_DIR = process.env.BACKUPS_DIR || "/data/backups/daily";
+const DOCKER_PROXY_URL = (process.env.DOCKER_PROXY_URL || "").replace(/\/+$/, "");
+const BACKUP_META_FILE = process.env.BACKUP_META_FILE || "/data/backup-meta/latest.json";
 const HOMELAB_DOMAIN = process.env.HOMELAB_DOMAIN || "home.senthil.nz";
 const TAILSCALE_IP = process.env.TAILSCALE_IP || "100.97.187.56";
 const GITHUB_REPO = process.env.GITHUB_REPO || "s3nthilg0pal/homelab-v2";
+
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const DASH_AUTH_USER = process.env.DASH_AUTH_USER || "senthil";
+const DASH_AUTH_HASH = (process.env.DASH_AUTH_HASH || "").trim();
+const HASH_PATTERN = /^([0-9a-f]{32}):([0-9a-f]{128})$/;
 
 const STATUS_CACHE_TTL_MS = 15_000;
 const GITHUB_CACHE_TTL_MS = 120_000;
@@ -76,6 +81,11 @@ interface GitHubRunsPayload {
   }>;
 }
 
+interface BackupMetaPayload {
+  updatedAt?: unknown;
+  backups?: unknown;
+}
+
 let cachedStatus: HomelabStatusResponse | null = null;
 let cachedStatusAt = 0;
 let inflightStatus: Promise<HomelabStatusResponse> | null = null;
@@ -84,38 +94,69 @@ let cachedGithubRuns: GitHubRunStatus[] = [];
 let cachedGithubAt = 0;
 let cachedGithubError: string | undefined;
 
-function dockerGet<T>(socketPath: string, apiPath: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        socketPath,
-        path: apiPath,
-        method: "GET",
-        timeout: 3000,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () => {
-          const body = Buffer.concat(chunks).toString("utf8");
-          if (!res.statusCode || res.statusCode >= 400) {
-            reject(new Error(`Docker API ${res.statusCode}: ${body.slice(0, 200)}`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(body) as T);
-          } catch (err) {
-            reject(err);
-          }
-        });
-      },
-    );
-    req.on("timeout", () => {
-      req.destroy(new Error("Docker socket request timed out"));
-    });
-    req.on("error", reject);
-    req.end();
+type AuthCheckResult = "ok" | "unauthorized" | "unconfigured";
+
+function timingSafeEqualUtf8(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifyBasicAuth(req: http.IncomingMessage): AuthCheckResult {
+  const parsedHash = HASH_PATTERN.exec(DASH_AUTH_HASH);
+  if (!parsedHash) {
+    return IS_PRODUCTION ? "unconfigured" : "ok";
+  }
+
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Basic ")) {
+    return "unauthorized";
+  }
+
+  let decoded: string;
+  try {
+    decoded = Buffer.from(header.slice(6).trim(), "base64").toString("utf8");
+  } catch {
+    return "unauthorized";
+  }
+
+  const colonIndex = decoded.indexOf(":");
+  if (colonIndex === -1) {
+    return "unauthorized";
+  }
+
+  const user = decoded.slice(0, colonIndex);
+  const password = decoded.slice(colonIndex + 1);
+
+  if (!timingSafeEqualUtf8(user, DASH_AUTH_USER)) {
+    return "unauthorized";
+  }
+
+  const [, saltHex, expectedHex] = parsedHash;
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  const derivedBuf = crypto.scryptSync(password, saltHex, 64);
+
+  if (derivedBuf.length !== expectedBuf.length) {
+    return "unauthorized";
+  }
+
+  return crypto.timingSafeEqual(derivedBuf, expectedBuf) ? "ok" : "unauthorized";
+}
+
+async function dockerProxyGet<T>(apiPath: string): Promise<T> {
+  const res = await fetch(`${DOCKER_PROXY_URL}${apiPath}`, {
+    method: "GET",
+    signal: AbortSignal.timeout(3000),
+    headers: { Accept: "application/json" },
   });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Docker proxy ${res.status}: ${body.slice(0, 200)}`);
+  }
+  return (await res.json()) as T;
 }
 
 function parseHealthFromStatus(statusText: string): ContainerHealth {
@@ -132,10 +173,10 @@ async function fetchDockerSnapshot(): Promise<{
   host: HostInfo | null;
   containers: ContainerStatus[];
 }> {
-  if (!fs.existsSync(DOCKER_SOCKET)) {
+  if (!DOCKER_PROXY_URL) {
     return {
       dockerAvailable: false,
-      dockerError: "Docker socket unavailable in this environment",
+      dockerError: "Docker proxy URL not configured in this environment",
       host: null,
       containers: [],
     };
@@ -143,8 +184,8 @@ async function fetchDockerSnapshot(): Promise<{
 
   try {
     const [rawContainers, rawInfo] = await Promise.all([
-      dockerGet<DockerRawContainer[]>(DOCKER_SOCKET, "/containers/json?all=1"),
-      dockerGet<DockerRawInfo>(DOCKER_SOCKET, "/info"),
+      dockerProxyGet<DockerRawContainer[]>("/containers/json?all=1"),
+      dockerProxyGet<DockerRawInfo>("/info"),
     ]);
 
     const containers: ContainerStatus[] = rawContainers
@@ -179,7 +220,7 @@ async function fetchDockerSnapshot(): Promise<{
   } catch (err) {
     return {
       dockerAvailable: false,
-      dockerError: err instanceof Error ? err.message : "Failed to query Docker socket",
+      dockerError: err instanceof Error ? err.message : "Failed to query Docker socket proxy",
       host: null,
       containers: [],
     };
@@ -217,32 +258,32 @@ async function probeHttp(id: string, url: string): Promise<ProbeResult> {
 
 async function fetchBackups(): Promise<BackupFileStatus[]> {
   try {
-    const entries = await fsp.readdir(BACKUPS_DIR, { withFileTypes: true });
-    const latestByDb = new Map<string, BackupFileStatus>();
+    const raw = await fsp.readFile(BACKUP_META_FILE, "utf8");
+    const parsed = JSON.parse(raw) as BackupMetaPayload;
+    if (!Array.isArray(parsed.backups)) {
+      return [];
+    }
 
-    for (const entry of entries) {
-      if (!entry.name.endsWith(".sql.gz")) continue;
-      if (entry.name.endsWith("-latest.sql.gz")) continue;
-
-      const fullPath = path.join(BACKUPS_DIR, entry.name);
-      const stat = await fsp.stat(fullPath).catch(() => null);
-      if (!stat || !stat.isFile()) continue;
-
-      const match = entry.name.match(/^([a-zA-Z0-9_-]+)-\d{8}\.sql\.gz$/);
-      const db = match?.[1] ?? entry.name.replace(/\.sql\.gz$/, "");
-
-      const existing = latestByDb.get(db);
-      if (!existing || stat.mtimeMs > new Date(existing.updatedAt).getTime()) {
-        latestByDb.set(db, {
-          db,
-          filename: entry.name,
-          sizeBytes: stat.size,
-          updatedAt: stat.mtime.toISOString(),
+    const result: BackupFileStatus[] = [];
+    for (const item of parsed.backups) {
+      if (!item || typeof item !== "object") continue;
+      const entry = item as Record<string, unknown>;
+      if (
+        typeof entry.db === "string" &&
+        typeof entry.filename === "string" &&
+        typeof entry.sizeBytes === "number" &&
+        typeof entry.updatedAt === "string"
+      ) {
+        result.push({
+          db: entry.db,
+          filename: entry.filename,
+          sizeBytes: entry.sizeBytes,
+          updatedAt: entry.updatedAt,
         });
       }
     }
 
-    return Array.from(latestByDb.values()).sort((a, b) => a.db.localeCompare(b.db));
+    return result.sort((a, b) => a.db.localeCompare(b.db));
   } catch {
     return [];
   }
@@ -361,11 +402,17 @@ async function getStatus(force = false): Promise<HomelabStatusResponse> {
   return inflightStatus;
 }
 
-function sendJson(res: http.ServerResponse, statusCode: number, body: unknown): void {
+function sendJson(
+  res: http.ServerResponse,
+  statusCode: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {},
+): void {
   const json = JSON.stringify(body);
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    ...extraHeaders,
   });
   res.end(json);
 }
@@ -406,11 +453,34 @@ async function serveStatic(reqPath: string, res: http.ServerResponse): Promise<v
   }
 }
 
+if (!IS_PRODUCTION && !HASH_PATTERN.test(DASH_AUTH_HASH)) {
+  console.warn(
+    "WARN: DASH_AUTH_HASH is not set; running local non-production preview without authentication.",
+  );
+}
+
 const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
   if (reqUrl.pathname === "/health") {
     sendJson(res, 200, { status: "ok", timestamp: new Date().toISOString() });
+    return;
+  }
+
+  const authResult = verifyBasicAuth(req);
+  if (authResult === "unconfigured") {
+    sendJson(res, 503, {
+      error: "Dashboard authentication is not configured. Set DASH_AUTH_HASH in .env.",
+    });
+    return;
+  }
+  if (authResult === "unauthorized") {
+    sendJson(
+      res,
+      401,
+      { error: "Authentication required" },
+      { "WWW-Authenticate": 'Basic realm="Homelab Dashboard", charset="UTF-8"' },
+    );
     return;
   }
 

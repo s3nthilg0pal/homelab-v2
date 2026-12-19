@@ -10,7 +10,8 @@
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --outfile=dist-server/index.mjs",
     "build": "npm run build:client && npm run build:server",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
-    "start": "node dist-server/index.mjs"
+    "start": "node dist-server/index.mjs",
+    "hash-password": "node scripts/hash-password.mjs"
   },
   "dependencies": {
     "@radix-ui/react-scroll-area": "^1.2.10",

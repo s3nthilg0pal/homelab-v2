@@ -336,8 +336,8 @@ export const INITIAL_NODES: HomelabNode[] = [
       url: "https://dash.home.senthil.nz",
       internalPort: "3001",
       description:
-        "This live topology dashboard built with React Flow, TypeScript, Tailwind CSS, and shadcn/ui. Reads Docker socket (:ro), probes health, and fetches CI runs.",
-      tags: ["React Flow", "Live Status"],
+        "This live topology dashboard built with React Flow, TypeScript, Tailwind CSS, and shadcn/ui. Protected by HTTP Basic Auth, runs as non-root `node`, queries read-only `docker-socket-proxy`, and reads backup metadata JSON only.",
+      tags: ["React Flow", "Basic Auth", "Read-Only Proxy"],
       flows: ["all", "tailscale", "deploy"],
       links: [{ label: "Open Dashboard", url: "https://dash.home.senthil.nz" }],
     },

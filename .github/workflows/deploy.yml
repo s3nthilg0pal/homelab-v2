@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate shell scripts
-        run: bash -n scripts/bootstrap.sh scripts/init-dbs.sh
+        run: bash -n scripts/bootstrap.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata
 
       - name: Validate Compose config
         run: docker compose --env-file .env.example config --quiet

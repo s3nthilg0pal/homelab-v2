@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Only run after backups complete (run-parts passes pre-backup / post-backup / error).
+if [ "${1:-}" != "post-backup" ]; then
+  exit 0
+fi
+
+DAILY_DIR="${BACKUP_DIR:-/backups}/daily"
+META_DIR="${META_DIR:-/backup-meta}"
+OUT_FILE="${META_DIR}/latest.json"
+
+mkdir -p "$META_DIR"
+
+TMP_FILE="$(mktemp "${META_DIR}/.latest.json.XXXXXX")"
+trap 'rm -f "$TMP_FILE"' EXIT
+
+NOW_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+declare -A LATEST_FILE=()
+declare -A LATEST_SIZE=()
+declare -A LATEST_MTIME=()
+
+if [ -d "$DAILY_DIR" ]; then
+  for filepath in "$DAILY_DIR"/*.sql.gz; do
+    [ -e "$filepath" ] || continue
+    [ -L "$filepath" ] && continue
+    [ -f "$filepath" ] || continue
+
+    filename="$(basename "$filepath")"
+    if [[ "$filename" =~ ^([A-Za-z0-9_-]+)-[0-9]{8}\.sql\.gz$ ]]; then
+      db="${BASH_REMATCH[1]}"
+    else
+      db="${filename%.sql.gz}"
+    fi
+
+    read -r size_bytes mtime_epoch <<<"$(stat -c '%s %Y' "$filepath")"
+    prev_mtime="${LATEST_MTIME[$db]:-0}"
+    if [ "$mtime_epoch" -ge "$prev_mtime" ]; then
+      LATEST_FILE["$db"]="$filename"
+      LATEST_SIZE["$db"]="$size_bytes"
+      LATEST_MTIME["$db"]="$mtime_epoch"
+    fi
+  done
+fi
+
+{
+  printf '{\n'
+  printf '  "updatedAt": "%s",\n' "$NOW_ISO"
+  printf '  "backups": [\n'
+
+  first=1
+  if [ "${#LATEST_FILE[@]}" -gt 0 ]; then
+    while IFS= read -r db; do
+      filename="${LATEST_FILE[$db]}"
+      size_bytes="${LATEST_SIZE[$db]}"
+      mtime_epoch="${LATEST_MTIME[$db]}"
+      updated_iso="$(date -u -d "@$mtime_epoch" +%Y-%m-%dT%H:%M:%SZ)"
+
+      if [ "$first" -eq 0 ]; then
+        printf ',\n'
+      fi
+      first=0
+
+      printf '    {"db": "%s", "filename": "%s", "sizeBytes": %s, "updatedAt": "%s"}' \
+        "$db" "$filename" "$size_bytes" "$updated_iso"
+    done < <(printf '%s\n' "${!LATEST_FILE[@]}" | sort)
+    printf '\n'
+  fi
+
+  printf '  ]\n'
+  printf '}\n'
+} > "$TMP_FILE"
+
+chmod 644 "$TMP_FILE"
+mv -f "$TMP_FILE" "$OUT_FILE"
