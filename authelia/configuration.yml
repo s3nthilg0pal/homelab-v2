@@ -28,10 +28,12 @@ authentication_backend:
 access_control:
   default_policy: 'deny'
   rules:
-    # Start with one_factor so first login works smoothly; switch to two_factor
-    # after enrolling a Passkey or TOTP app at https://auth.home.senthil.nz/settings/security.
+    # Keeps 1-click Bitwarden Passkey login on dash (change to two_factor to require Password + Passkey)
     - domain: 'dash.home.senthil.nz'
       policy: 'one_factor'
+    # Default 2FA policy for future web UIs (also unlocks the Two-Factor / Passkeys tab in Settings)
+    - domain: '*.home.senthil.nz'
+      policy: 'two_factor'
 
 session:
   cookies:
