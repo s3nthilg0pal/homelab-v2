@@ -28,8 +28,8 @@ Instructions for coding agents managing services in `homelab-v2`.
 5. **Least-privilege Docker & backup access:** Never mount `/var/run/docker.sock` or `./data/backups` directly into web/dashboard apps. Use the restricted read-only `docker-socket-proxy` (`POST=0`) on an `internal: true` network and expose only non-sensitive metadata (`./data/backup-meta/latest.json`).
 6. **Dashboard, WUD & SSO access control:** Keep `authelia` (`auth.home.senthil.nz`), `homelab-dashboard` (`dash.home.senthil.nz`), and `wud` (`wud.home.senthil.nz`) behind authentication (`forward_auth` + `DASH_PROXY_SECRET` / Authelia OIDC SSO) and strictly Tailscale-only — never route them through public Cloudflare tunnels (`pi-home`). Protect any new browser web UIs in `Caddyfile` with `import authelia_auth` and add a rule in `authelia/configuration.yml`.
 7. **Validate before applying:**
-   - Local YAML check: `python3 -c "import yaml; yaml.safe_load(open('compose.yml'))"`
-   - If `scripts/**` changed: `bash -n scripts/bootstrap.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata`
+   - Local YAML & placement check: `python3 -c "import yaml; yaml.safe_load(open('compose.yml')); yaml.safe_load(open('nodes.yml'))"` and `python3 scripts/place.py validate`
+   - If `scripts/**` changed: `bash -n scripts/bootstrap.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata` and `python3 -m unittest discover -s scripts -p "test_*.py"`
    - On `homelab`: `docker compose config --quiet`
 
 ---
@@ -37,6 +37,17 @@ Instructions for coding agents managing services in `homelab-v2`.
 ## 3. Procedure: Add a New App
 
 Follow these steps in order:
+
+### Step 0 — Choose the Target Machine
+Run the placement tool ([`scripts/place.py`](./scripts/place.py)) against [`nodes.yml`](./nodes.yml) to pick the best node (`homelab`, `homelab-2`, `homelab-3`, etc.):
+
+```bash
+python3 scripts/place.py recommend --name myapp-api --ram 256 --cpu 0.25
+# Or if it requires local Postgres on homelab:
+python3 scripts/place.py recommend --name myapp-api --ram 256 --require postgres
+```
+
+Record the new workload's node and resource budget under `workloads:` in [`nodes.yml`](./nodes.yml).
 
 ### Step 1 — Add the service to `compose.yml`
 Add a block under `services:` on the internal `homelab` network with `no-new-privileges:true`, a `healthcheck`, and (if tracking `:main`) the WUD opt-in labels:

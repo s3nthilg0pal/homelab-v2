@@ -24,3 +24,7 @@ dashboard/dist-server/
 # PXE netboot cache and ephemeral runtime secrets (preseed auth keys / hashes)
 /pxe/.cache/
 /pxe/.runtime/
+
+# Python bytecode
+__pycache__/
+*.py[cod]

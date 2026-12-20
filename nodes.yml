@@ -1,0 +1,172 @@
+defaults:
+  strategy: spread
+  core_node_penalty: 15
+  max_ram_utilization: 0.85
+  max_cpu_oversubscription: 1.5
+
+nodes:
+  homelab:
+    tailscale_ip: 100.97.187.56
+    docker_proxy_url: null
+    tcp_probe: 100.97.187.56:443
+    compose_file: compose.yml
+    arch: amd64
+    roles:
+      - ingress
+      - control
+      - db
+      - apps
+    capabilities:
+      - docker
+      - postgres
+      - caddy
+      - authelia
+      - backups
+    core_node: true
+    schedulable_by_default: true
+    capacity:
+      vcpu: 4
+      ram_mb: 7828
+      allocatable_ram_mb: 6144
+      max_containers: 20
+
+  homelab-2:
+    tailscale_ip: 100.89.156.94
+    docker_proxy_url: http://100.89.156.94:2375
+    tcp_probe: null
+    compose_file: nodes/homelab-2/compose.yml
+    arch: amd64
+    roles:
+      - compute
+      - apps
+    capabilities:
+      - docker
+    core_node: false
+    schedulable_by_default: true
+    capacity:
+      vcpu: 4
+      ram_mb: 15880
+      allocatable_ram_mb: 13312
+      max_containers: 30
+
+  homelab-3:
+    tailscale_ip: 100.80.47.27
+    docker_proxy_url: http://100.80.47.27:2375
+    tcp_probe: null
+    compose_file: nodes/homelab-3/compose.yml
+    arch: amd64
+    roles:
+      - compute
+      - apps
+    capabilities:
+      - docker
+    core_node: false
+    schedulable_by_default: true
+    capacity:
+      vcpu: 4
+      ram_mb: 15880
+      allocatable_ram_mb: 13312
+      max_containers: 30
+
+  home-pc:
+    tailscale_ip: 100.87.239.103
+    docker_proxy_url: http://100.87.239.103:2375
+    tcp_probe: null
+    compose_file: null
+    arch: amd64
+    roles:
+      - media
+      - gpu
+    capabilities:
+      - gpu
+      - podman
+      - media
+    core_node: false
+    schedulable_by_default: false
+    capacity:
+      vcpu: 8
+      ram_mb: 32768
+      allocatable_ram_mb: 24576
+      max_containers: 25
+
+  pi:
+    tailscale_ip: 100.102.178.41
+    docker_proxy_url: null
+    tcp_probe: null
+    compose_file: null
+    arch: arm64
+    roles:
+      - edge
+      - tunnel
+    capabilities:
+      - cloudflare-tunnel
+      - arm64
+    core_node: false
+    schedulable_by_default: false
+    capacity:
+      vcpu: 4
+      ram_mb: 4096
+      allocatable_ram_mb: 2560
+      max_containers: 10
+
+workloads:
+  caddy:
+    node: homelab
+    ram_mb: 128
+    cpu: 0.25
+    role: ingress
+  authelia:
+    node: homelab
+    ram_mb: 128
+    cpu: 0.25
+    role: control
+  postgres:
+    node: homelab
+    ram_mb: 512
+    cpu: 0.50
+    role: db
+  pg-backup:
+    node: homelab
+    ram_mb: 128
+    cpu: 0.10
+    role: db
+  wud:
+    node: homelab
+    ram_mb: 128
+    cpu: 0.20
+    role: control
+  docker-socket-proxy:
+    node: homelab
+    ram_mb: 64
+    cpu: 0.10
+    role: control
+  homelab-dashboard:
+    node: homelab
+    ram_mb: 192
+    cpu: 0.25
+    role: control
+  gym-api:
+    node: homelab
+    ram_mb: 128
+    cpu: 0.25
+    role: apps
+  senthilindex-api:
+    node: homelab
+    ram_mb: 256
+    cpu: 0.25
+    role: apps
+  movie-grabber-api:
+    node: homelab
+    ram_mb: 256
+    cpu: 0.25
+    role: apps
+  homelab-2-socket-proxy:
+    node: homelab-2
+    ram_mb: 64
+    cpu: 0.10
+    role: control
+  homelab-3-socket-proxy:
+    node: homelab-3
+    ram_mb: 64
+    cpu: 0.10
+    role: control
