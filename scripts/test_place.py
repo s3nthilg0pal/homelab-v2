@@ -19,13 +19,23 @@ class PlacementTests(unittest.TestCase):
     def setUp(self) -> None:
         self.config = place.load_config(REPO_ROOT / "nodes.yml")
 
+    def _base_config(self) -> dict:
+        cfg = copy.deepcopy(self.config)
+        cfg["workloads"] = {
+            name: w
+            for name, w in cfg["workloads"].items()
+            if w.get("node") == "homelab"
+            or name in ("homelab-2-socket-proxy", "homelab-3-socket-proxy")
+        }
+        return cfg
+
     def test_validate_real_nodes_yml(self) -> None:
         errors = place.validate_config(self.config)
         self.assertEqual(errors, [])
 
     def test_default_spread_prefers_homelab2_over_homelab(self) -> None:
         result = place.recommend_placement(
-            self.config,
+            self._base_config(),
             name="demo-api",
             ram_mb=512,
             cpu=0.5,
@@ -42,7 +52,7 @@ class PlacementTests(unittest.TestCase):
         self.assertNotIn("pi", candidate_nodes)
 
     def test_spread_balances_to_homelab3_after_homelab2_workload(self) -> None:
-        cfg = copy.deepcopy(self.config)
+        cfg = self._base_config()
         cfg["workloads"]["big-worker"] = {
             "node": "homelab-2",
             "ram_mb": 2048,
@@ -59,7 +69,7 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(result["recommended"]["node"], "homelab-3")
 
     def test_bin_pack_prefers_homelab2_when_already_used(self) -> None:
-        cfg = copy.deepcopy(self.config)
+        cfg = self._base_config()
         cfg["workloads"]["existing-app"] = {
             "node": "homelab-2",
             "ram_mb": 5120,
@@ -101,7 +111,7 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(len(result["candidates"]), 1)
 
     def test_anti_affinity_steers_away_from_colocated_workload(self) -> None:
-        cfg = copy.deepcopy(self.config)
+        cfg = self._base_config()
         cfg["workloads"]["existing-worker"] = {
             "node": "homelab-2",
             "ram_mb": 256,

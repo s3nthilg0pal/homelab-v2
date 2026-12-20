@@ -1,0 +1,25 @@
+services:
+  magnet-deck:
+    image: ghcr.io/s3nthilg0pal/magnet-deck:main
+    container_name: magnet-deck
+    restart: unless-stopped
+    ports:
+      - "${HOMELAB_2_TAILSCALE_IP:-100.89.156.94}:3210:3210"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3210"
+      ALLOWED_HOSTS: "magnet.home.senthil.nz"
+      CONFIG_PATH: "/data/config.json"
+    volumes:
+      - /srv/homelab/data/magnet-deck:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3210/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
+    security_opt:
+      - no-new-privileges:true

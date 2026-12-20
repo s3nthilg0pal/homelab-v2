@@ -7,6 +7,7 @@ on:
     paths:
       - compose.yml
       - nodes.yml
+      - nodes/**
       - Caddyfile
       - authelia/**
       - caddy/**
@@ -30,7 +31,9 @@ jobs:
         run: bash -n scripts/bootstrap.sh scripts/bootstrap-node.sh scripts/pxe-serve.sh scripts/init-dbs.sh scripts/pg-backup-hooks/write-metadata scripts/set-authelia-password.sh
 
       - name: Validate Compose config
-        run: docker compose --env-file .env.example config --quiet
+        run: |
+          docker compose --env-file .env.example config --quiet
+          docker compose -f nodes/homelab-2/compose.yml config --quiet
 
       - name: Validate node inventory & placement algorithm
         run: |
@@ -59,4 +62,16 @@ jobs:
             docker compose up -d --build --force-recreate --no-deps caddy authelia
             docker compose up -d --build --remove-orphans
             docker compose ps
+          '
+
+      - name: Deploy on homelab-2
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 senthil@homelab-2 '
+            set -euo pipefail
+            cd /srv/homelab/repo
+            git pull --ff-only
+            docker compose -f nodes/homelab-2/compose.yml config --quiet
+            docker compose -f nodes/homelab-2/compose.yml pull
+            docker compose -f nodes/homelab-2/compose.yml up -d --remove-orphans
+            docker compose -f nodes/homelab-2/compose.yml ps
           '

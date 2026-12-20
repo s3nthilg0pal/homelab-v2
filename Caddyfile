@@ -52,6 +52,12 @@
 		reverse_proxy wud:3000
 	}
 
+	@magnet host magnet.{$HOMELAB_DOMAIN}
+	handle @magnet {
+		import authelia_auth
+		reverse_proxy {$HOMELAB_2_TAILSCALE_IP}:3210
+	}
+
 	# home-pc (Bazzite Quadlet media stack) — direct auth so native TV/iPhone apps work
 	@jellyfin host jellyfin.{$HOMELAB_DOMAIN}
 	handle @jellyfin {

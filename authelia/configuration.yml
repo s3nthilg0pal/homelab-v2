@@ -39,6 +39,7 @@ access_control:
         - 'subgen.home.senthil.nz'
         - 'qbittorrent.home.senthil.nz'
         - 'prometheus.home.senthil.nz'
+        - 'magnet.home.senthil.nz'
       policy: 'one_factor'
     # Default 2FA policy for future web UIs (also unlocks the Two-Factor / Passkeys tab in Settings)
     - domain: '*.home.senthil.nz'

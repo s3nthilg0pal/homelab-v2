@@ -12,6 +12,7 @@ services:
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env}
       DASH_PROXY_SECRET: ${DASH_PROXY_SECRET:?Set DASH_PROXY_SECRET in .env}
       HOME_PC_TAILSCALE_IP: ${HOME_PC_TAILSCALE_IP:-100.87.239.103}
+      HOMELAB_2_TAILSCALE_IP: ${HOMELAB_2_TAILSCALE_IP:-100.89.156.94}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy/data:/data

@@ -165,6 +165,11 @@ workloads:
     ram_mb: 64
     cpu: 0.10
     role: control
+  magnet-deck:
+    node: homelab-2
+    ram_mb: 256
+    cpu: 0.25
+    role: apps
   homelab-3-socket-proxy:
     node: homelab-3
     ram_mb: 64
