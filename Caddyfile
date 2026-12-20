@@ -100,9 +100,9 @@
 		reverse_proxy {$HOME_PC_TAILSCALE_IP}:9000
 	}
 
+	# Direct Tailscale HTTPS (uses qBittorrent's native login)
 	@qbittorrent host qbittorrent.{$HOMELAB_DOMAIN}
 	handle @qbittorrent {
-		import authelia_auth
 		reverse_proxy {$HOME_PC_TAILSCALE_IP}:8080
 	}
 

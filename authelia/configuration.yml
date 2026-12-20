@@ -37,7 +37,6 @@ access_control:
         - 'prowlarr.home.senthil.nz'
         - 'bazarr.home.senthil.nz'
         - 'subgen.home.senthil.nz'
-        - 'qbittorrent.home.senthil.nz'
         - 'prometheus.home.senthil.nz'
         - 'magnet.home.senthil.nz'
       policy: 'one_factor'
