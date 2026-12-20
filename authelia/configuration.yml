@@ -52,7 +52,7 @@ session:
       default_redirection_url: 'https://dash.home.senthil.nz'
       name: 'authelia_session'
       same_site: 'lax'
-      inactivity: '15m'
+      inactivity: '12h'
       expiration: '12h'
       remember_me: '1M'
 
