@@ -3,7 +3,6 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -14,9 +13,13 @@ import {
 } from "@xyflow/react";
 import {
   Activity,
+  ArrowLeft,
+  ChevronRight,
   GitCommitHorizontal,
+  Layers,
   LayoutGrid,
   Maximize2,
+  Minimize2,
   Network,
   RefreshCw,
   RotateCcw,
@@ -27,8 +30,6 @@ import {
   HostGroupNode,
   ServiceNode,
   type EnrichedNodeData,
-  type LiveHealthTone,
-  type RuntimeNodeMeta,
 } from "@/components/FlowNodes";
 import { InspectorDrawer } from "@/components/InspectorDrawer";
 import { InventoryView } from "@/components/InventoryView";
@@ -37,12 +38,16 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   FLOW_SCENARIOS,
-  INITIAL_EDGES,
   INITIAL_NODES,
   type FlowScenarioId,
   type HomelabEdge,
   type HomelabNode,
 } from "@/data/topology";
+import {
+  buildTopologyView,
+  getFlowScenarioDescription,
+  type ViewMode,
+} from "@/lib/topologyView";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import type { HomelabStatusResponse } from "@/types/status";
 
@@ -52,202 +57,18 @@ const NODE_TYPES = {
   externalNode: ExternalNode,
 };
 
-function computeRuntimeMeta(
-  node: HomelabNode,
-  status: HomelabStatusResponse | null,
-  activeFlow: FlowScenarioId,
-): RuntimeNodeMeta {
-  const dimmed = activeFlow !== "all" && !node.data.flows.includes(activeFlow);
-
-  if (!status) {
-    return {
-      tone: "neutral",
-      statusLabel: "Loading...",
-      dimmed,
-    };
-  }
-
-  const container = node.data.containerName
-    ? status.containers.find((c) => c.name === node.data.containerName)
-    : undefined;
-  const probe = node.data.probeId ? status.probes[node.data.probeId] : undefined;
-  const latestRun = status.githubRuns[0];
-
-  if (node.id === "host-homelab") {
-    if (!status.dockerAvailable) {
-      return {
-        tone: "warning",
-        statusLabel: "Docker socket offline",
-        dimmed,
-      };
-    }
-    const running = status.host?.containersRunning ?? status.containers.length;
-    const total = status.host?.containersTotal ?? status.containers.length;
-    return {
-      tone: running === total && total > 0 ? "healthy" : "warning",
-      statusLabel: `${running}/${total} containers running`,
-      dimmed,
-    };
-  }
-
-  if (node.id === "host-pi") {
-    const tunnelProbe = status.probes["public-gym-tunnel"];
-    return {
-      tone: tunnelProbe?.ok ? "healthy" : "warning",
-      statusLabel: tunnelProbe?.ok ? "pi-home online" : "Checking tunnel",
-      dimmed,
-    };
-  }
-
-  if (node.id === "host-home-pc") {
-    const jellyfinProbe = status.probes["home-pc-jellyfin"];
-    return {
-      tone: jellyfinProbe?.ok ? "healthy" : "error",
-      statusLabel: jellyfinProbe?.ok ? "Online" : "Offline",
-      dimmed,
-    };
-  }
-
-  const remoteNode = status.remoteNodes?.find((r) => r.id === node.id);
-  if (remoteNode) {
-    if (!remoteNode.online) {
-      return {
-        tone: "error",
-        statusLabel: "Offline",
-        dimmed,
-      };
-    }
-    const running = remoteNode.host?.containersRunning ?? remoteNode.containers.length;
-    const total = remoteNode.host?.containersTotal ?? remoteNode.containers.length;
-    return {
-      tone: running === total && total > 0 ? "healthy" : "warning",
-      statusLabel: `${running}/${total} containers running`,
-      dimmed,
-    };
-  }
-
-  if (node.id === "homelab-2-docker" || node.id === "homelab-3-docker") {
-    const parentNode = status.remoteNodes?.find((r) => r.id === node.parentId);
-    if (!parentNode?.online || !parentNode.host) {
-      return {
-        tone: "error",
-        statusLabel: "Unreachable",
-        dimmed,
-      };
-    }
-    return {
-      tone: "healthy",
-      statusLabel: `Docker ${parentNode.host.dockerVersion}`,
-      secondaryLabel: `${parentNode.host.cpus} vCPU · ${Math.round(parentNode.host.memTotalBytes / 1024 ** 3)} GB`,
-      dimmed,
-    };
-  }
-
-  if (node.id === "github-actions") {
-    if (!latestRun) {
-      return {
-        tone: "neutral",
-        statusLabel: "GitHub Actions",
-        dimmed,
-      };
-    }
-    const tone: LiveHealthTone =
-      latestRun.conclusion === "success"
-        ? "healthy"
-        : latestRun.conclusion === "failure"
-          ? "error"
-          : "warning";
-    return {
-      tone,
-      statusLabel: latestRun.conclusion ? `CI ${latestRun.conclusion}` : latestRun.status,
-      secondaryLabel: latestRun.headSha,
-      latestRun,
-      dimmed,
-    };
-  }
-
-  if (container) {
-    const isRunning = container.state === "running";
-    let tone: LiveHealthTone = "neutral";
-    if (!isRunning || container.health === "unhealthy") tone = "error";
-    else if (container.health === "starting") tone = "warning";
-    else if (container.health === "healthy" || container.health === "none") tone = "healthy";
-
-    if (probe && !probe.ok) {
-      tone = "error";
-    }
-
-    const label =
-      container.health !== "none"
-        ? container.health
-        : isRunning
-          ? "running"
-          : container.state;
-
-    let secondaryLabel: string | undefined;
-    if (probe) {
-      secondaryLabel = probe.ok ? `${probe.latencyMs}ms` : "unreachable";
-    } else if (node.id === "pg-backup" && status.backups.length > 0) {
-      secondaryLabel = `${status.backups.length} DBs backed up`;
-    } else if (container.autoUpdateEnabled) {
-      secondaryLabel = "auto-update";
-    }
-
-    return {
-      tone,
-      statusLabel: label,
-      secondaryLabel,
-      container,
-      probe,
-      dimmed,
-    };
-  }
-
-  if (probe) {
-    return {
-      tone: probe.ok ? "healthy" : "error",
-      statusLabel: probe.ok ? `HTTP ${probe.statusCode}` : "Unreachable",
-      secondaryLabel: probe.ok ? `${probe.latencyMs}ms` : undefined,
-      probe,
-      dimmed,
-    };
-  }
-
-  if (node.id === "tailscale-mesh") {
-    return {
-      tone: "healthy",
-      statusLabel: `homelab: ${status.tailscaleIp}`,
-      secondaryLabel: "MagicDNS",
-      dimmed,
-    };
-  }
-
-  if (node.id === "cloudflare-dns") {
-    return {
-      tone: "healthy",
-      statusLabel: `*.${status.domain}`,
-      secondaryLabel: "DNS-01 + Edge",
-      dimmed,
-    };
-  }
-
-  return {
-    tone: "neutral",
-    statusLabel: node.data.tags[0] ?? "Configured",
-    dimmed,
-  };
-}
-
 function FlowCanvas() {
   const [status, setStatus] = useState<HomelabStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeFlow, setActiveFlow] = useState<FlowScenarioId>("all");
+  const [viewMode, setViewMode] = useState<ViewMode>("overview");
+  const [focusedHostId, setFocusedHostId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("flowgraph");
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<HomelabNode>(INITIAL_NODES);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<HomelabEdge>(INITIAL_EDGES);
+  const [nodes, setNodes, onNodesChange] = useNodesState<HomelabNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<HomelabEdge>([]);
   const { fitView, setCenter } = useReactFlow();
 
   const fetchStatus = useCallback(async (force = false) => {
@@ -273,150 +94,208 @@ function FlowCanvas() {
     return () => window.clearInterval(timer);
   }, [fetchStatus]);
 
+  const handleDrillDown = useCallback((hostId: string) => {
+    setFocusedHostId(hostId);
+    setViewMode("host");
+    setSelectedNodeId(null);
+  }, []);
+
+  const handleBackToOverview = useCallback(() => {
+    setFocusedHostId(null);
+    setViewMode("overview");
+    setSelectedNodeId(null);
+    setActiveFlow((prev) => (prev === "backup" ? "all" : prev));
+  }, []);
+
+  const handleInspectHost = useCallback((hostId: string) => {
+    setSelectedNodeId(hostId);
+  }, []);
+
+  const handleSelectFlow = useCallback(
+    (flowId: FlowScenarioId) => {
+      setActiveFlow(flowId);
+      if (flowId === "backup" && viewMode === "overview") {
+        setFocusedHostId("host-homelab");
+        setViewMode("host");
+        setSelectedNodeId(null);
+      }
+    },
+    [viewMode],
+  );
+
+  const handleToggleFullView = useCallback(() => {
+    setSelectedNodeId(null);
+    if (viewMode === "full") {
+      setFocusedHostId(null);
+      setViewMode("overview");
+      setActiveFlow((prev) => (prev === "backup" ? "all" : prev));
+    } else {
+      setFocusedHostId(null);
+      setViewMode("full");
+    }
+  }, [viewMode]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedNodeId(null);
+      if (e.key !== "Escape") return;
+      if (selectedNodeId !== null) {
+        setSelectedNodeId(null);
+      } else if (viewMode === "host" && focusedHostId !== null) {
+        handleBackToOverview();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [selectedNodeId, viewMode, focusedHostId, handleBackToOverview]);
 
-  useEffect(() => {
-    setNodes((prev) =>
-      prev.map((node) => ({
-        ...node,
-        data: {
-          ...node.data,
-          runtime: computeRuntimeMeta(node, status, activeFlow),
-        } as EnrichedNodeData,
-      })),
-    );
-  }, [status, activeFlow, setNodes]);
-
-  useEffect(() => {
-    setEdges((prev) =>
-      prev.map((edge) => {
-        const edgeFlows = edge.data?.flows ?? ["all"];
-        const color = edge.data?.color ?? "#38bdf8";
-        const isSecondary = Boolean(edge.data?.secondary);
-        const labelText = edge.data?.labelText;
-
-        const isFlowFocused = activeFlow !== "all";
-        const matchesFlow = edgeFlows.includes(activeFlow);
-        const isNodeFocused = selectedNodeId !== null;
-        const connectedToSelected =
-          isNodeFocused && (edge.source === selectedNodeId || edge.target === selectedNodeId);
-
-        let showLabel = false;
-        let animated = false;
-        let opacity = isSecondary ? 0.28 : 0.58;
-        let strokeWidth = isSecondary ? 1.25 : 1.6;
-        let stroke = color;
-        let strokeDasharray: string | undefined = isSecondary ? "4 4" : undefined;
-
-        if (isFlowFocused) {
-          if (matchesFlow) {
-            showLabel = Boolean(labelText);
-            animated = true;
-            opacity = 1;
-            strokeWidth = 2.4;
-            strokeDasharray = undefined;
-          } else {
-            opacity = 0.1;
-            strokeWidth = 1.2;
-            stroke = "#27272a";
-          }
-        } else if (isNodeFocused) {
-          if (connectedToSelected) {
-            showLabel = Boolean(labelText);
-            animated = true;
-            opacity = 1;
-            strokeWidth = 2.4;
-            strokeDasharray = undefined;
-          } else {
-            opacity = 0.14;
-            strokeWidth = 1.2;
-          }
-        }
-
-        return {
-          ...edge,
-          label: showLabel ? labelText : undefined,
-          animated,
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            color: opacity < 0.2 ? "#3f3f46" : color,
-            width: 15,
-            height: 15,
-          },
-          style: {
-            stroke,
-            strokeWidth,
-            strokeDasharray,
-            opacity,
-          },
-          labelStyle: {
-            fill: "#e4e4e7",
-          },
-        };
+  const topologyView = useMemo(
+    () =>
+      buildTopologyView({
+        viewMode,
+        focusedHostId,
+        activeFlow,
+        selectedNodeId,
+        status,
+        onDrillDown: handleDrillDown,
+        onCollapse: handleBackToOverview,
+        onInspectHost: handleInspectHost,
       }),
-    );
-  }, [activeFlow, selectedNodeId, setEdges]);
+    [
+      viewMode,
+      focusedHostId,
+      activeFlow,
+      selectedNodeId,
+      status,
+      handleDrillDown,
+      handleBackToOverview,
+      handleInspectHost,
+    ],
+  );
+
+  useEffect(() => {
+    setNodes(topologyView.nodes);
+    setEdges(topologyView.edges);
+  }, [topologyView, setNodes, setEdges]);
+
+  useEffect(() => {
+    if (activeTab !== "flowgraph") return;
+    const padding = viewMode === "overview" ? 0.16 : 0.08;
+    const timer = window.setTimeout(() => {
+      void fitView({ padding, duration: 300 });
+    }, 35);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, focusedHostId, activeFlow, activeTab, fitView]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
   );
 
-  const handleNodeClick: NodeMouseHandler<HomelabNode> = useCallback((_evt, node) => {
-    setSelectedNodeId(node.id);
-  }, []);
+  const handleNodeClick: NodeMouseHandler<HomelabNode> = useCallback(
+    (_evt, node) => {
+      const runtime = (node.data as EnrichedNodeData).runtime;
+      if (node.type === "hostGroup" && runtime?.isCollapsed) {
+        handleDrillDown(node.id);
+        return;
+      }
+      setSelectedNodeId(node.id);
+    },
+    [handleDrillDown],
+  );
 
   const handleSelectNodeFromDrawer = useCallback(
     (nodeId: string) => {
-      setSelectedNodeId(nodeId);
-      const target = nodes.find((n) => n.id === nodeId);
-      if (!target) return;
-
-      let absX = target.position.x;
-      let absY = target.position.y;
-      if (target.parentId) {
-        const parent = nodes.find((p) => p.id === target.parentId);
-        if (parent) {
-          absX += parent.position.x;
-          absY += parent.position.y;
+      const visibleTarget = nodes.find((n) => n.id === nodeId);
+      if (visibleTarget) {
+        setSelectedNodeId(nodeId);
+        let absX = visibleTarget.position.x;
+        let absY = visibleTarget.position.y;
+        if (visibleTarget.parentId) {
+          const parent = nodes.find((p) => p.id === visibleTarget.parentId);
+          if (parent) {
+            absX += parent.position.x;
+            absY += parent.position.y;
+          }
         }
+        void setCenter(absX + 110, absY + 40, { zoom: 1.0, duration: 350 });
+        return;
       }
-      void setCenter(absX + 110, absY + 40, { zoom: 1.0, duration: 350 });
+
+      const staticTarget = INITIAL_NODES.find((n) => n.id === nodeId);
+      const targetHostId =
+        staticTarget?.type === "hostGroup"
+          ? staticTarget.id
+          : staticTarget?.parentId ?? null;
+
+      if (targetHostId) {
+        setFocusedHostId(targetHostId);
+        setViewMode("host");
+        setSelectedNodeId(nodeId);
+      }
     },
     [nodes, setCenter],
   );
 
   const handleResetLayout = useCallback(() => {
-    setNodes(
-      INITIAL_NODES.map((node) => ({
-        ...node,
-        data: {
-          ...node.data,
-          runtime: computeRuntimeMeta(node, status, activeFlow),
-        } as EnrichedNodeData,
-      })),
-    );
+    setSelectedNodeId(null);
+    setActiveFlow("all");
+    setFocusedHostId(null);
+    setViewMode("overview");
     window.setTimeout(() => {
-      void fitView({ padding: 0.08, duration: 300 });
-    }, 30);
-  }, [setNodes, status, activeFlow, fitView]);
+      void fitView({ padding: 0.16, duration: 300 });
+    }, 35);
+  }, [fitView]);
 
-  const healthyCount = useMemo(() => {
-    if (!status) return 0;
-    return status.containers.filter(
+  const fleetSummary = useMemo(() => {
+    if (!status) {
+      return {
+        onlineHosts: 0,
+        totalHosts: 5,
+        runningContainers: 0,
+        totalContainers: 0,
+      };
+    }
+
+    const remoteNodes = status.remoteNodes ?? [];
+    const homelabOnline = status.dockerAvailable ? 1 : 0;
+    const piOnline = status.probes["public-gym-tunnel"]?.ok ? 1 : 0;
+    const homePcOnline = status.probes["home-pc-jellyfin"]?.ok ? 1 : 0;
+    const remoteOnline = remoteNodes.filter((r) => r.online).length;
+
+    const localRunning = status.containers.filter(
       (c) => c.state === "running" && c.health !== "unhealthy",
     ).length;
+    const localTotal = status.containers.length;
+
+    const remoteRunning = remoteNodes.reduce(
+      (acc, node) =>
+        acc +
+        node.containers.filter(
+          (c) => c.state === "running" && c.health !== "unhealthy",
+        ).length,
+      0,
+    );
+    const remoteTotal = remoteNodes.reduce((acc, node) => acc + node.containers.length, 0);
+
+    return {
+      onlineHosts: homelabOnline + piOnline + homePcOnline + remoteOnline,
+      totalHosts: 3 + remoteNodes.length,
+      runningContainers: localRunning + remoteRunning,
+      totalContainers: localTotal + remoteTotal,
+    };
   }, [status]);
+
+  const focusedHostNode = useMemo(
+    () =>
+      focusedHostId
+        ? INITIAL_NODES.find((n) => n.id === focusedHostId) ?? null
+        : null,
+    [focusedHostId],
+  );
 
   const latestRun = status?.githubRuns[0];
   const publicTunnelOk = status?.probes["public-gym-tunnel"]?.ok;
-  const currentScenario = FLOW_SCENARIOS.find((f) => f.id === activeFlow);
+  const currentScenarioDescription = getFlowScenarioDescription(activeFlow);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
@@ -438,7 +317,7 @@ function FlowCanvas() {
             <p className="text-[11px] text-muted-foreground">
               {loading
                 ? "Connecting to live telemetry..."
-                : `Updated ${formatRelativeTime(status?.generatedAt)} · ${currentScenario?.description}`}
+                : `Updated ${formatRelativeTime(status?.generatedAt)} · ${currentScenarioDescription}`}
             </p>
           </div>
         </div>
@@ -448,7 +327,7 @@ function FlowCanvas() {
           <Badge variant={status?.dockerAvailable ? "success" : "warning"}>
             <Server className="h-3 w-3" />
             {status?.dockerAvailable
-              ? `${healthyCount}/${status.containers.length} healthy`
+              ? `${fleetSummary.onlineHosts}/${fleetSummary.totalHosts} hosts · ${fleetSummary.runningContainers}/${fleetSummary.totalContainers} containers`
               : "Local preview"}
           </Badge>
 
@@ -491,36 +370,80 @@ function FlowCanvas() {
         </div>
       </header>
 
-      {/* Flow Scenario Filter Bar (visible on Flowgraph tab) */}
+      {/* Flow Scenario Filter & Drill-Down Bar (visible on Flowgraph tab) */}
       {activeTab === "flowgraph" && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/90 px-4 py-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium text-muted-foreground">Flow:</span>
-            {FLOW_SCENARIOS.map((scenario) => {
-              const active = activeFlow === scenario.id;
-              return (
+          <div className="flex flex-wrap items-center gap-2">
+            {viewMode === "host" && focusedHostNode && (
+              <div className="mr-1 flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-xs">
                 <button
-                  key={scenario.id}
                   type="button"
-                  onClick={() => setActiveFlow(scenario.id)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer",
-                    active
-                      ? scenario.accentClass
-                      : "border-border bg-secondary/40 text-muted-foreground hover:border-zinc-600 hover:text-zinc-200",
-                  )}
+                  onClick={handleBackToOverview}
+                  className="inline-flex items-center gap-1 font-medium text-sky-300 hover:text-sky-200 cursor-pointer"
                 >
-                  {scenario.label}
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Overview
                 </button>
-              );
-            })}
+                <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                <span className="font-semibold text-zinc-100">
+                  {focusedHostNode.data.title}
+                </span>
+                {focusedHostNode.data.hostAddress && (
+                  <span className="rounded bg-zinc-900/90 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                    {focusedHostNode.data.hostAddress}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+                Flow:
+              </span>
+              {FLOW_SCENARIOS.map((scenario) => {
+                const active = activeFlow === scenario.id;
+                return (
+                  <button
+                    key={scenario.id}
+                    type="button"
+                    onClick={() => handleSelectFlow(scenario.id)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer",
+                      active
+                        ? scenario.accentClass
+                        : "border-border bg-secondary/40 text-muted-foreground hover:border-zinc-600 hover:text-zinc-200",
+                    )}
+                  >
+                    {scenario.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={handleToggleFullView}>
+              {viewMode === "full" ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  Simple View
+                </>
+              ) : (
+                <>
+                  <Layers className="h-3.5 w-3.5" />
+                  Expand All
+                </>
+              )}
+            </Button>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void fitView({ padding: 0.08, duration: 300 })}
+              onClick={() =>
+                void fitView({
+                  padding: viewMode === "overview" ? 0.16 : 0.08,
+                  duration: 300,
+                })
+              }
             >
               <Maximize2 className="h-3.5 w-3.5" />
               Fit
@@ -545,39 +468,55 @@ function FlowCanvas() {
             onNodeClick={handleNodeClick}
             onPaneClick={() => setSelectedNodeId(null)}
             fitView
-            fitViewOptions={{ padding: 0.08 }}
+            fitViewOptions={{ padding: 0.16 }}
             minZoom={0.35}
             maxZoom={1.75}
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#27272a" />
             <Controls showInteractive={false} />
-            <MiniMap
-              pannable
-              zoomable
-              nodeColor={(n) => {
-                const rt = (n.data as EnrichedNodeData).runtime;
-                if (rt?.tone === "healthy") return "#34d399";
-                if (rt?.tone === "error") return "#f43f5e";
-                if (rt?.tone === "warning") return "#fbbf24";
-                return "#52525b";
-              }}
-              maskColor="rgba(9, 9, 11, 0.72)"
-            />
+            {viewMode === "full" && (
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor={(n) => {
+                  const rt = (n.data as EnrichedNodeData).runtime;
+                  if (rt?.tone === "healthy") return "#34d399";
+                  if (rt?.tone === "error") return "#f43f5e";
+                  if (rt?.tone === "warning") return "#fbbf24";
+                  return "#52525b";
+                }}
+                maskColor="rgba(9, 9, 11, 0.72)"
+              />
+            )}
           </ReactFlow>
+
+          {viewMode === "overview" && (
+            <div className="pointer-events-none absolute bottom-4 left-14 z-10 rounded-full border border-zinc-800 bg-zinc-950/85 px-3 py-1 text-[11px] text-zinc-400 shadow backdrop-blur-sm">
+              Click any machine to drill down
+            </div>
+          )}
 
           <InspectorDrawer
             node={selectedNode}
             allNodes={nodes}
             allEdges={edges}
             status={status}
+            focusedHostId={focusedHostId}
             onClose={() => setSelectedNodeId(null)}
             onSelectNode={handleSelectNodeFromDrawer}
+            onDrillIntoHost={handleDrillDown}
           />
         </TabsContent>
 
         <TabsContent value="inventory" className="h-full w-full">
-          <InventoryView status={status} />
+          <InventoryView
+            status={status}
+            onJumpToHost={(hostId) => {
+              setActiveTab("flowgraph");
+              handleDrillDown(hostId);
+            }}
+          />
         </TabsContent>
       </Tabs>
     </div>

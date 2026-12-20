@@ -24,8 +24,10 @@ interface InspectorDrawerProps {
   allNodes: HomelabNode[];
   allEdges: HomelabEdge[];
   status: HomelabStatusResponse | null;
+  focusedHostId?: string | null;
   onClose: () => void;
   onSelectNode: (nodeId: string) => void;
+  onDrillIntoHost?: (hostId: string) => void;
 }
 
 export function InspectorDrawer({
@@ -33,8 +35,10 @@ export function InspectorDrawer({
   allNodes,
   allEdges,
   status,
+  focusedHostId,
   onClose,
   onSelectNode,
+  onDrillIntoHost,
 }: InspectorDrawerProps) {
   if (!node) return null;
 
@@ -59,7 +63,12 @@ export function InspectorDrawer({
   const showBackups = node.id === "postgres" || node.id === "pg-backup";
   const showGithubRuns = node.id === "github-actions" || node.id === "github-repos";
   const matchedRemoteNode =
-    status?.remoteNodes?.find((r) => r.id === node.id || r.id === node.parentId) ?? null;
+    status?.remoteNodes?.find(
+      (r) =>
+        r.id === node.id ||
+        (node.id === "homelab-2-docker" && r.id === "host-homelab-2") ||
+        (node.id === "homelab-3-docker" && r.id === "host-homelab-3"),
+    ) ?? null;
   const inspectedHost =
     node.id === "host-homelab" ? status?.host ?? null : matchedRemoteNode?.host ?? null;
   const remoteContainers = matchedRemoteNode?.containers ?? [];
@@ -90,6 +99,18 @@ export function InspectorDrawer({
               </Badge>
             ))}
           </div>
+
+          {data.kind === "host" && onDrillIntoHost && focusedHostId !== node.id && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-between border border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20"
+              onClick={() => onDrillIntoHost(node.id)}
+            >
+              <span>Drill into {data.title}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          )}
 
           {inspectedHost && (
             <>

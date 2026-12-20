@@ -1,16 +1,20 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   Archive,
+  ArrowLeft,
   Bookmark,
   Boxes,
+  ChevronRight,
   Cloud,
   Cpu,
   Database,
   Dumbbell,
   Film,
   GitBranch,
+  Info,
   Laptop,
   LayoutDashboard,
+  Maximize2,
   Network,
   Package,
   Radio,
@@ -35,6 +39,13 @@ export interface RuntimeNodeMeta {
   probe?: ProbeResult;
   latestRun?: GitHubRunStatus;
   dimmed: boolean;
+  isCollapsed?: boolean;
+  isFocusedHost?: boolean;
+  serviceCountLabel?: string;
+  specsLine?: string;
+  onDrillDown?: (hostId: string) => void;
+  onCollapse?: () => void;
+  onInspectHost?: (hostId: string) => void;
 }
 
 export type EnrichedNodeData = HomelabNodeData & {
@@ -125,9 +136,79 @@ function CommonHandles({ includeBidirectionalVertical = false }: { includeBidire
   );
 }
 
-export function HostGroupNode({ data, selected }: NodeProps) {
+export function HostGroupNode({ id, data, selected }: NodeProps) {
   const nodeData = data as EnrichedNodeData;
   const runtime = nodeData.runtime;
+  const tone = runtime?.tone ?? "neutral";
+
+  if (runtime?.isCollapsed) {
+    return (
+      <div
+        onClick={() => runtime.onDrillDown?.(id)}
+        className={cn(
+          "flex h-full w-full flex-col justify-between rounded-xl border bg-zinc-900/95 p-3 shadow-lg transition-all duration-200 cursor-pointer hover:border-sky-400/60 hover:bg-zinc-900",
+          selected
+            ? "border-sky-400 ring-2 ring-sky-400/25"
+            : tone === "error"
+              ? "border-rose-500/50"
+              : "border-zinc-800",
+          runtime?.dimmed && "opacity-25",
+        )}
+      >
+        <CommonHandles includeBidirectionalVertical />
+
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/15 text-sky-400">
+              <NodeIcon iconKey={nodeData.iconKey} className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-semibold text-zinc-100">
+                  {nodeData.title}
+                </span>
+                {nodeData.hostAddress && (
+                  <span className="shrink-0 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                    {nodeData.hostAddress}
+                  </span>
+                )}
+              </div>
+              {runtime.specsLine && (
+                <p className="mt-0.5 truncate text-[11px] text-zinc-400">{runtime.specsLine}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1 rounded-full border border-zinc-800 bg-zinc-950/90 px-2 py-0.5 text-[10px] text-zinc-300">
+            <StatusDot tone={tone} />
+            <span className="whitespace-nowrap">{runtime.statusLabel}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-zinc-800/80 pt-2 text-[11px]">
+          <span className="text-zinc-400">{runtime.serviceCountLabel ?? "Host"}</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              title="Inspect host details"
+              aria-label={`Inspect ${nodeData.title} details`}
+              onClick={(e) => {
+                e.stopPropagation();
+                runtime.onInspectHost?.(id);
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-zinc-800 bg-zinc-950/80 text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
+            >
+              <Info className="h-3 w-3" />
+            </button>
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+              Drill down
+              <ChevronRight className="h-3 w-3" />
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -137,7 +218,7 @@ export function HostGroupNode({ data, selected }: NodeProps) {
         runtime?.dimmed && "opacity-25",
       )}
     >
-      <CommonHandles />
+      <CommonHandles includeBidirectionalVertical />
       <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-6 w-6 items-center justify-center rounded-md bg-sky-500/15 text-sky-400">
@@ -149,7 +230,7 @@ export function HostGroupNode({ data, selected }: NodeProps) {
                 {nodeData.title}
               </span>
               {nodeData.hostAddress && (
-                <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 border border-zinc-800">
+                <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                   {nodeData.hostAddress}
                 </span>
               )}
@@ -157,12 +238,43 @@ export function HostGroupNode({ data, selected }: NodeProps) {
             <p className="text-[11px] text-zinc-400">{nodeData.subtitle}</p>
           </div>
         </div>
-        {runtime && (
-          <div className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-2.5 py-0.5 text-[11px] text-zinc-300">
-            <StatusDot tone={runtime.tone} />
-            <span>{runtime.statusLabel}</span>
-          </div>
-        )}
+
+        <div className="flex items-center gap-2">
+          {runtime && (
+            <div className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-2.5 py-0.5 text-[11px] text-zinc-300">
+              <StatusDot tone={runtime.tone} />
+              <span>{runtime.statusLabel}</span>
+            </div>
+          )}
+
+          {runtime?.isFocusedHost && runtime.onCollapse ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                runtime.onCollapse?.();
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Overview
+            </button>
+          ) : (
+            runtime?.onDrillDown && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  runtime.onDrillDown?.(id);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+              >
+                <Maximize2 className="h-3 w-3" />
+                Focus
+              </button>
+            )
+          )}
+        </div>
       </div>
     </div>
   );
