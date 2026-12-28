@@ -79,6 +79,18 @@
 		}
 	}
 
+	# Public read-only Guest Portal API (strictly /api/public/* ONLY; all other paths return 404).
+	# Safe to expose via the pi-home Cloudflare Tunnel for Azure Static Web Apps.
+	@castline_public host castline-public.{$HOMELAB_DOMAIN}
+	handle @castline_public {
+		handle /api/public/* {
+			reverse_proxy castline-api:8090
+		}
+		handle {
+			respond "Not Found" 404
+		}
+	}
+
 	# home-pc (Bazzite Quadlet media stack) — direct auth so native TV/iPhone apps work
 	@jellyfin host jellyfin.{$HOMELAB_DOMAIN}
 	handle @jellyfin {
