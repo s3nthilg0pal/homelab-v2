@@ -58,6 +58,25 @@
 		reverse_proxy {$HOMELAB_2_TAILSCALE_IP}:3210
 	}
 
+	@castline host castline.{$HOMELAB_DOMAIN}
+	handle @castline {
+		request_header -Remote-User
+		request_header -Remote-Email
+		request_header -Remote-Name
+		request_header -Remote-Groups
+		request_header -X-Auth-User
+		request_header -X-Proxy-Secret
+		import authelia_auth
+		handle /api/* {
+			reverse_proxy castline-api:8090 {
+				header_up X-Proxy-Secret {$CASTLINE_AUTH_PROXY_SECRET}
+			}
+		}
+		handle {
+			reverse_proxy castline-web:80
+		}
+	}
+
 	# home-pc (Bazzite Quadlet media stack) — direct auth so native TV/iPhone apps work
 	@jellyfin host jellyfin.{$HOMELAB_DOMAIN}
 	handle @jellyfin {

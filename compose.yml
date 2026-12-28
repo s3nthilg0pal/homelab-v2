@@ -11,6 +11,7 @@ services:
       HOMELAB_DOMAIN: ${HOMELAB_DOMAIN:?Set HOMELAB_DOMAIN in .env}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env}
       DASH_PROXY_SECRET: ${DASH_PROXY_SECRET:?Set DASH_PROXY_SECRET in .env}
+      CASTLINE_AUTH_PROXY_SECRET: ${CASTLINE_AUTH_PROXY_SECRET:?Set CASTLINE_AUTH_PROXY_SECRET in .env}
       HOME_PC_TAILSCALE_IP: ${HOME_PC_TAILSCALE_IP:-100.87.239.103}
       HOMELAB_2_TAILSCALE_IP: ${HOMELAB_2_TAILSCALE_IP:-100.89.156.94}
     volumes:
@@ -33,6 +34,8 @@ services:
       GYM_DB_PASSWORD: ${GYM_DB_PASSWORD:?Set GYM_DB_PASSWORD in .env}
       SENTHILINDEX_DB_USER: ${SENTHILINDEX_DB_USER:-senthilindex_api}
       SENTHILINDEX_DB_PASSWORD: ${SENTHILINDEX_DB_PASSWORD:?Set SENTHILINDEX_DB_PASSWORD in .env}
+      CASTLINE_DB_USER: ${CASTLINE_DB_USER:-castline_api}
+      CASTLINE_DB_PASSWORD: ${CASTLINE_DB_PASSWORD:?Set CASTLINE_DB_PASSWORD in .env}
       TZ: Pacific/Auckland
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
@@ -54,7 +57,7 @@ services:
         condition: service_healthy
     environment:
       POSTGRES_HOST: postgres
-      POSTGRES_DB: gym,senthilindex
+      POSTGRES_DB: gym,senthilindex,castline
       POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
       SCHEDULE: "@daily"
@@ -133,6 +136,65 @@ services:
       PORT: "3000"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
+      - "wud.trigger.docker.local.enabled=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
+  castline-api:
+    image: ghcr.io/s3nthilg0pal/castline-api:main
+    container_name: castline-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${CASTLINE_DB_USER:-castline_api}:${CASTLINE_DB_PASSWORD:?Set CASTLINE_DB_PASSWORD in .env}@postgres:5432/castline?sslmode=disable
+      API_HOST: 0.0.0.0
+      API_PORT: "8090"
+      DATA_DIR: /data
+      AUTH_REQUIRED: "true"
+      AUTH_USER_HEADER: Remote-User
+      AUTH_PROXY_SECRET: ${CASTLINE_AUTH_PROXY_SECRET:?Set CASTLINE_AUTH_PROXY_SECRET in .env}
+      AI_BASE_URL: ${CASTLINE_AI_BASE_URL:-http://${HOME_PC_TAILSCALE_IP:-100.87.239.103}:11435/v1}
+      AI_API_KEY: ${CASTLINE_AI_API_KEY:-ollama}
+      AI_MODEL: ${CASTLINE_AI_MODEL:-qwen3-vl:4b}
+      AI_TIMEOUT_MS: ${CASTLINE_AI_TIMEOUT_MS:-120000}
+      AI_ALLOW_PRIVATE_URLS: "true"
+    volumes:
+      - castline_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
+      - "wud.trigger.docker.local.enabled=true"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - homelab
+
+  castline-web:
+    image: ghcr.io/s3nthilg0pal/castline-web:main
+    container_name: castline-web
+    restart: unless-stopped
+    depends_on:
+      castline-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -292,3 +354,6 @@ networks:
   docker-proxy:
     driver: bridge
     internal: true
+
+volumes:
+  castline_data:

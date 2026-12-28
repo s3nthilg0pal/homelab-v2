@@ -30,3 +30,4 @@ EOSQL
 
 create_role_and_db "gym" "${GYM_DB_USER:-gym_api}" "${GYM_DB_PASSWORD:?GYM_DB_PASSWORD is required}"
 create_role_and_db "senthilindex" "${SENTHILINDEX_DB_USER:-senthilindex_api}" "${SENTHILINDEX_DB_PASSWORD:?SENTHILINDEX_DB_PASSWORD is required}"
+create_role_and_db "castline" "${CASTLINE_DB_USER:-castline_api}" "${CASTLINE_DB_PASSWORD:?CASTLINE_DB_PASSWORD is required}"
